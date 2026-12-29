@@ -1,0 +1,25 @@
+# Private or rebuilt files. Your own data lives outside this folder, in ~/Perimystic-Sales-SQ-Data.
+.venv/
+.tools/
+joiner/node_modules/
+joiner/models/
+data/
+logs/
+*.db
+*.db-*
+*.log
+.env
+.env.*
+exclusions.csv
+connect.json
+window.key
+settings.json
+!.claude/settings.json
+.claude/settings.local.json
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.DS_Store
+*.app/
+.build.*/

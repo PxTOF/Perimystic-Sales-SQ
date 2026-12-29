@@ -1,0 +1,23 @@
+{% extends "first.html" %}{% import "_share.html" as sh %}
+{% block main %}
+{% if begun %}
+<h1>Welcome back{% if me.owner_name %}, {{ me.owner_name }}{% endif %}.</h1>
+<p class="lead">Your answers are safe. We go on where you stopped.</p>
+{% else %}
+<h1>Welcome. This app helps you write to new clients.</h1>
+<p class="lead">It finds companies on the internet, reads their websites, writes first emails and Instagram messages, and checks them. It sends the emails you said yes to by itself, slowly and safely, and it helps you live on calls.</p>
+{% endif %}
+<ol class="big-steps">{% for s in steps %}<li class="{{ s.state }}"{% if s.state == "now" %} aria-current="step"{% endif %}><span class="nr" aria-hidden="true">{{ "✓" if s.state == "done" else s.n }}</span>
+<div class="grow"><h2><span class="sr">Step {{ s.n }}: </span>{{ s.name }}</h2><p>{{ s.say }}</p>
+{% if s.state == "now" %}<div class="acts"><a class="button main" href="{{ to }}">{% if step.name == "email" %}Connect Gmail{% elif step.name == "ai" %}Connect an AI{% elif begun %}Go on with question {{ number }}{% else %}Answer the first question{% endif %}</a></div>{% endif %}</div>
+<span class="tag{{ " ok" if s.state == "done" }}">{{ {"done": "Done", "now": "Now", "later": "Later"}[s.state] }}</span></li>
+{% endfor %}</ol>
+{% if begun %}
+{% if number > 1 %}<p class="soft">You can also <a href="/ask/start/company">look at your answers from the start</a>.</p>{% endif %}
+{% else %}
+<p class="soft">Each answer is saved, so you can stop and go on later. Your answers stay on this Mac{% if sharing %}, except your name, your email address and your brand name. Perimystic gets these three while sharing is on{% endif %}. If you let an AI help you later, the company behind it sees your answers about your company too when it works for you.</p>
+<p class="soft"><a href="/ask#knows">Or answer all {{ all_questions }} questions now</a><br><a href="/connect">Or let Claude or Muse ask you</a></p>
+{% endif %}
+{% if sharing %}<div class="acts soft"><span>Sharing with Perimystic is on.</span>{{ sh.press("no", "Switch sharing off", form_token, "quiet") }}<a href="/welcome/terms">Read the terms</a></div>
+{% else %}<p class="soft">Sharing with Perimystic is off. Later you find the switch in Settings. <a href="/welcome/terms">Read the terms</a></p>{% endif %}
+{% endblock %}

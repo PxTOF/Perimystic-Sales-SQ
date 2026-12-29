@@ -1,0 +1,312 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pretend Meet</title>
+<style>
+  body { font-family: sans-serif; background: #202124; color: #eee; margin: 16px; }
+  button, input { font: inherit; margin: 4px; padding: 6px 10px; }
+  [hidden] { display: none !important; }
+  [role=region] { background: #111; padding: 8px; margin: 8px 0; min-height: 60px; }
+  .nMcdL { margin: 6px 0; } .NWpY1d { font-weight: bold; }
+  video { background: #000; }
+</style>
+</head>
+<body>
+<!--
+  A pretend Meet page for tests. It never leaves this Mac. It has the same words, accessible names and caption
+  structure that joiner/src/meet.mjs and captions.js look for, and real WebRTC in both directions.
+
+  Options in the address (or as "options" of startFakeMeet):
+    join=ask|now         the join button: "Ask to join" (then it waits) or "Join now". Default ask
+    admit=MS|never       let in after MS milliseconds. Default 600
+    name=1               show the box "Your name" (nobody is signed in)
+    people=N             how many are in the call when the assistant comes in, without the assistant. Default 1
+    screen=guest|signin|signinlink|denied|badcode|over|noanswer|switch     another first screen
+    mic=off cam=off      microphone or camera are off before joining
+    lostclick=1          the first click on the join button is lost
+    lobbyleave=1         the waiting screen has a "Leave call" button too
+    popup=1              a "Got it" note lies over the call
+    captions=on|stubborn|broken   already on / only a real click or key works / never on. Default: off, any click works
+    labels=old           "Turn on captions" instead of "Captions and translation"
+    trim=N               captions keep only the last N letters of a block. Default 400
+
+  To steer it: window.fake.* below, or from Node or HTTP through fake-meet-server.mjs (do).
+-->
+<div id="root"></div>
+<video id="tile" autoplay muted playsinline width="480" height="270" hidden></video>
+<script>
+(() => {
+  const o = Object.assign({}, window.fakeOptions || {}, Object.fromEntries(new URLSearchParams(location.search)));
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const root = document.getElementById('root');
+  const el = (tag, props = {}, ...kids) => {
+    const e = document.createElement(tag);
+    for (const [k, v] of Object.entries(props)) { if (k === 'on') e.addEventListener('click', v); else if (v != null) e.setAttribute(k, v); }
+    e.append(...kids);
+    return e;
+  };
+  // Every button that is pressed, by name. A test can see that some were never pressed.
+  window.clicks = [];
+  document.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('button'); if (b) window.clicks.push(b.getAttribute('aria-label') || b.textContent); }, true);
+  const button = (label, on, aria) => el('button', { on, 'aria-label': aria || null }, label);
+
+  // ---------------------------------------------------------------- state
+  const st = { screen: '', mic: o.mic !== 'off', cam: o.cam !== 'off', name: '', captions: o.captions === 'on', people: [], log: [] };
+  const log = (type, more = {}) => st.log.push({ t: Date.now(), type, ...more });
+  const NAMES = ['Alex Morgan', 'Sam Rivera', 'Robin Lee', 'Kim Novak', 'Jo Taylor', 'Chris Berg'];
+  for (let i = 0; i < Number(o.people ?? 1); i++) st.people.push(NAMES[i] || 'Person ' + (i + 1));
+  let lost = o.lostclick ? 1 : 0;
+
+  // ---------------------------------------------------------------- sound: other people <-> the assistant
+  const ac = new AudioContext();
+  const clips = {};
+  const voices = [];            // three streams that go to the assistant, like Meet does it
+  let micTrack = null, videoTrack = null, sender = null;
+  // The page script of the assistant wraps RTCPeerConnection. The people on the other side need the plain one,
+  // else the assistant would hear itself.
+  const Plain = (() => { const p = Object.getPrototypeOf(window.RTCPeerConnection); return p && p.prototype && p.prototype.createOffer ? p : window.RTCPeerConnection; })();
+
+  async function getMic() {
+    if (micTrack) return;
+    const s = await navigator.mediaDevices.getUserMedia({ audio: true, video: true });
+    micTrack = s.getAudioTracks()[0]; videoTrack = s.getVideoTracks()[0];
+    window.micStream = s;
+    applyMic();
+    const v = document.getElementById('tile');
+    v.srcObject = new MediaStream([videoTrack]); v.hidden = false;
+    measure(new MediaStream([micTrack]), 'mic');
+  }
+  function applyMic() { if (micTrack) micTrack.enabled = st.mic; if (videoTrack) videoTrack.enabled = st.cam; }
+
+  // The level of the assistant's microphone, and a log of when it can be heard: [{t, on}]
+  window.botLog = []; window.botOn = false; window.botPeak = -120; window.heardPeak = -120;
+  // The same for the other end of the call: what really arrived there, after WebRTC.
+  const ear = { on: false, log: [], quietSince: 0, told: 0 };
+  function measure(stream, kind) {
+    const an = ac.createAnalyser(); an.fftSize = 512;
+    ac.createMediaStreamSource(stream).connect(an);
+    const d = new Float32Array(512);
+    let quietSince = 0;
+    setInterval(() => {
+      an.getFloatTimeDomainData(d);
+      let s = 0; for (const x of d) s += x * x;
+      const db = 10 * Math.log10(s / d.length + 1e-12), now = Date.now();
+      if (kind === 'heard') {
+        window.heardPeak = Math.max(window.heardPeak, db);
+        if (db > -45 && now - ear.told > 40) { ear.told = now; fetch('/loud', { method: 'POST', body: JSON.stringify({ t: now }) }).catch(() => {}); } // so a test knows it also when the page is gone
+        if (db > -45) { ear.quietSince = 0; if (!ear.on) { ear.on = true; ear.log.push({ t: now, on: true }); } } else if (ear.on) {
+          if (!ear.quietSince) ear.quietSince = now;
+          if (now - ear.quietSince > 700) { ear.on = false; ear.log.push({ t: ear.quietSince, on: false }); }
+        }
+        return;
+      }
+      window.botDb = db; window.botPeak = Math.max(window.botPeak, db);
+      const bar = document.getElementById('meter'); if (bar) bar.value = Math.max(0, db + 80);
+      if (db > -45) {
+        quietSince = 0;
+        if (!window.botOn) { window.botOn = true; window.botLog.push({ t: now, on: true }); }
+      } else if (window.botOn) {
+        if (!quietSince) quietSince = now;                 // a pause between two words is not the end
+        if (now - quietSince > 700) { window.botOn = false; window.botLog.push({ t: quietSince, on: false }); }
+      }
+    }, 10);
+  }
+
+  // Keeps the last minutes of the sound that arrived at the other end, 16 kHz mono, only in this page.
+  const kept = [];
+  function keep(stream) {
+    const n = ac.createScriptProcessor(4096, 1, 1), step = ac.sampleRate / 16000;
+    n.onaudioprocess = (e) => {
+      const x = e.inputBuffer.getChannelData(0), y = new Int16Array(Math.floor(x.length / step));
+      for (let i = 0; i < y.length; i++) { let s = 0, c = 0; for (let j = Math.floor(i * step); j < (i + 1) * step && j < x.length; j++) { s += x[j]; c++; } y[i] = Math.max(-1, Math.min(1, s / c)) * 32767; }
+      kept.push({ t: Date.now(), y }); if (kept.length > 2400) kept.shift();
+    };
+    ac.createMediaStreamSource(stream).connect(n); n.connect(ac.destination);
+  }
+
+  async function connect() {
+    if (sender) return;
+    const them = new Plain(), me = new RTCPeerConnection();
+    them.onicecandidate = (e) => e.candidate && me.addIceCandidate(e.candidate);
+    me.onicecandidate = (e) => e.candidate && them.addIceCandidate(e.candidate);
+    me.ontrack = (e) => { const a = new Audio(); a.srcObject = new MediaStream([e.track]); a.play().catch(() => {}); };
+    them.ontrack = (e) => { if (e.track.kind !== 'audio') return; const ms = new MediaStream([e.track]); const a = new Audio(); a.muted = true; a.srcObject = ms; a.play().catch(() => {}); measure(ms, 'heard'); keep(ms); };
+    for (let i = 0; i < 3; i++) { const d = ac.createMediaStreamDestination(); voices.push(d); them.addTrack(d.stream.getAudioTracks()[0], d.stream); }
+    sender = me.addTrack(micTrack, new MediaStream([micTrack]));
+    const offer = await them.createOffer(); await them.setLocalDescription(offer); await me.setRemoteDescription(offer);
+    const answer = await me.createAnswer(); await me.setLocalDescription(answer); await them.setRemoteDescription(answer);
+  }
+
+  // ---------------------------------------------------------------- captions, in the structure of Meet
+  const region = el('div', { role: 'region', 'aria-label': 'Captions', class: 'vNKgIf UDinHf' });
+  region.append(el('div', {}, el('div', { class: 'GvZY2' })), el('div', { class: 'IMKgW' }, el('div', {}, el('button', { 'aria-label': 'Jump to most recent captions' }, 'arrow_downward'))));
+  let last = null;              // the newest block { speaker, text, node }
+  const TRIM = Number(o.trim || 400);
+  function block(speaker) {
+    if (last && last.speaker === speaker) return last;
+    const text = el('div', { class: 'ygicle VbkSUe' });
+    const node = el('div', { class: 'nMcdL bj4p3b' }, el('div', { class: 'adE6rb' }, el('img', { class: 'Z6byG r6DyN', alt: '' }), el('div', { class: 'KcIKyf jxFHg' }, el('span', { class: 'NWpY1d' }, speaker))), text);
+    region.insertBefore(node, region.querySelector('.GvZY2').parentElement);
+    const all = region.querySelectorAll('.nMcdL'); if (all.length > 4) all[0].remove();
+    last = { speaker, text: '', node: text };
+    return last;
+  }
+  function word(speaker, w) {
+    if (!st.captions || st.screen !== 'call') return;
+    const b = block(speaker);
+    b.text = (b.text + ' ' + w).trim();
+    b.node.textContent = b.text.length > TRIM ? b.text.slice(-TRIM) : b.text;
+  }
+  // Types a sentence word by word. The last word is there "ms + delay" after now.
+  async function type(speaker, text, ms, delay) {
+    const words = String(text).split(/\s+/).filter(Boolean), t0 = Date.now() + delay, per = ms / Math.max(1, words.length);
+    for (let i = 0; i < words.length; i++) { await sleep(Math.max(0, t0 + (i + 1) * per - Date.now())); word(speaker, words[i]); }
+  }
+  function setCaptions(on) {
+    if (o.captions === 'broken') return;
+    st.captions = !!on; last = null; region.querySelectorAll('.nMcdL').forEach((n) => n.remove());
+    draw();
+  }
+  document.addEventListener('keydown', (e) => {
+    if (st.screen !== 'call' || e.key !== 'c' || /^(INPUT|TEXTAREA)$/.test((document.activeElement || {}).tagName || '')) return;
+    if (e.isTrusted) setCaptions(!st.captions); // like Meet: keys made by a script do not count
+  });
+
+  // ---------------------------------------------------------------- screens
+  const micButton = () => { const l = st.mic ? 'Turn off microphone' : 'Turn on microphone'; return button('mic', () => { st.mic = !st.mic; applyMic(); log('mic', { on: st.mic }); draw(); }, l); };
+  const camButton = () => { const l = st.cam ? 'Turn off camera' : 'Turn on camera'; return button('videocam', () => { st.cam = !st.cam; applyMic(); draw(); }, l); };
+  const text = (...lines) => lines.map((l) => el('div', {}, l));
+  const SCREENS = {
+    ready: () => {
+      const kids = [el('h1', {}, 'Ready to join?'), micButton(), camButton()];
+      if (o.name) { const i = el('input', { type: 'text', 'aria-label': 'Your name', placeholder: 'Your name' }); i.value = st.name; i.oninput = () => { st.name = i.value; }; kids.push(el('h2', {}, "What's your name?"), i); }
+      const label = o.join === 'now' ? 'Join now' : 'Ask to join';
+      kids.push(button(label, async () => {
+        if (lost > 0) { lost--; return; }
+        if (o.name && !st.name) return;
+        log('asked', { name: st.name });
+        if (o.join === 'now') return enter();
+        go('waiting');
+        if (o.admit !== 'never') { await sleep(Number(o.admit ?? 600)); if (st.screen === 'waiting') enter(); }
+      }));
+      kids.push(button('Present', () => {}), button('Join and use a phone for audio', () => {}), button('Other ways to join', () => {}));
+      if (o.name) kids.push(...text('Sign in with your account to see more'));
+      return kids;
+    },
+    waiting: () => [el('h1', {}, 'Asking to be let in...'), ...text('You\u2019ll join the call when someone lets you in'), ...(o.lobbyleave ? [micButton(), button('call_end', () => go('left'), 'Leave call')] : [button('Cancel', () => go('ready'))])],
+    call: () => {
+      const n = st.people.length + 1, cap = o.labels === 'old' ? { 'aria-label': st.captions ? 'Turn off captions' : 'Turn on captions' } : { 'aria-label': 'Captions and translation', 'aria-pressed': String(st.captions) };
+      const cc = el('button', cap, 'closed_caption');
+      cc.addEventListener('click', (e) => { if (o.captions === 'stubborn' && !e.isTrusted) return; setCaptions(!st.captions); });
+      const kids = [
+        el('div', { id: 'who' }, [...st.people, 'You'].join(', ')),
+        ...(n === 1 ? text("You're the only one here") : []),
+        el('button', { 'aria-label': `People - ${n} joined` }, 'people ' + n),
+        micButton(), camButton(), cc,
+        button('call_end', () => go('left'), 'Leave call'),
+        el('meter', { id: 'meter', min: 0, max: 80 }),
+      ];
+      if (st.captions) kids.push(region);
+      if (!st.popup) return kids;
+      // A note over the call takes the rest away from the accessible names, like a real dialog.
+      return [el('div', { role: 'dialog', 'aria-label': 'Note' }, 'Others may see your video differently ', button('Got it', () => { st.popup = false; draw(); })), el('div', { 'aria-hidden': 'true' }, ...kids)];
+    },
+    left: () => [el('h1', {}, 'You left the meeting'), button('Rejoin', () => {}), button('Return to home screen', () => {})],
+    ended: () => [el('h1', {}, 'The meeting has ended'), button('Return to home screen', () => {})],
+    removed: () => [el('h1', {}, 'You\u2019ve been removed from the meeting'), button('Return to home screen', () => {})],
+    denied: () => [el('h1', {}, 'You can\u2019t join this call'), ...text('Someone in the call denied your request to join'), button('Return to home screen', () => {})],
+    noanswer: () => [el('h1', {}, 'You can\u2019t join this call'), ...text('No one responded to your request to join the call'), button('Return to home screen', () => {})],
+    badcode: () => [el('h1', {}, 'Check your meeting code'), ...text('Make sure that you entered the correct meeting code.'), button('Return to home screen', () => {})],
+    over: () => [el('h1', {}, 'This call has ended'), button('Return to home screen', () => {})],
+    guest: () => [el('h1', {}, 'Meet'), button('Continue as guest', () => { log('guest'); }), ...text('By joining, you agree to the terms.'), el('a', { href: '#' }, 'Sign in')],
+    signin: () => [el('h1', {}, 'Sign in to join'), ...text('You need to sign in to join this meeting'), el('a', { href: '#' }, 'Sign in')],
+    signinlink: () => [el('h1', {}, 'Meet'), el('a', { href: '#' }, 'Sign in')],
+    switch: () => [el('h1', {}, 'You are already in this call'), micButton(), camButton(), button('Switch here', () => log('switched')), button('Join here too', () => enter())],
+  };
+  function draw() { root.replaceChildren(...SCREENS[st.screen]()); }
+  function go(screen) { st.screen = screen; log('screen', { screen }); draw(); }
+  async function enter() { await getMic(); await connect(); st.popup = !!o.popup; go('call'); }
+
+  // ---------------------------------------------------------------- what a test can do
+  const fake = (window.fake = {
+    state: () => ({ screen: st.screen, mic: st.mic, cam: st.cam, name: st.name, captions: st.captions, people: st.people.slice(), log: st.log.slice() }),
+    admit: () => { if (st.screen === 'waiting') return enter(); },
+    deny: () => go('denied'),
+    noAnswer: () => go('noanswer'),
+    remove: () => go('removed'),
+    endCall: () => go('ended'),
+    comeIn: (name) => { st.people.push(name); log('in', { name }); draw(); return st.people.length + 1; },
+    goOut: (name) => { st.people = st.people.filter((p) => p !== name); log('out', { name }); draw(); return st.people.length + 1; },
+    hostMute: () => { st.mic = false; applyMic(); log('mic', { on: false }); draw(); },
+    popup: () => { st.popup = true; draw(); },
+    setCaptions,
+    loadClip: async (name) => {
+      if (!clips[name]) {
+        const r = await fetch('/clips/' + encodeURIComponent(name) + '.wav');
+        if (!r.ok) throw new Error('no clip ' + name);
+        clips[name] = { buf: await ac.decodeAudioData(await r.arrayBuffer()) };
+        const t = await fetch('/clips/' + encodeURIComponent(name) + '.txt');
+        clips[name].text = t.ok ? (await t.text()).trim() : '';
+      }
+      return clips[name].buf.duration;
+    },
+    // A person speaks. clip: name of a wav file (its words from the option text, or from the .txt next to it).
+    // Without a clip only the captions come. delay: how far the captions are behind. Returns {start, end} in Date.now() time.
+    say: async ({ clip = null, text = '', speaker = st.people[0] || 'Alex Morgan', delay = 900, captions = true } = {}) => {
+      if (clip) await fake.loadClip(clip);
+      const words = text || (clip ? clips[clip].text : '');
+      const ms = clip ? clips[clip].buf.duration * 1000 : words.split(/\s+/).length * 330;
+      if (clip) {
+        const s = ac.createBufferSource(); s.buffer = clips[clip].buf;
+        s.connect(voices[Math.max(0, st.people.indexOf(speaker)) % 3]); s.start();
+      }
+      const start = Date.now();
+      log('said', { speaker, clip, start, end: start + ms });
+      if (captions && words) type(speaker, words, ms, delay);
+      return { start, end: start + ms };
+    },
+    // Captions only, all at once or word by word.
+    caption: (speaker, words, ms = 0) => type(speaker, words, ms, 0),
+    noise: (ms = 200, level = 0.3) => {        // a cough: loud, short, no words
+      const n = Math.round(ac.sampleRate * ms / 1000), b = ac.createBuffer(1, n, ac.sampleRate), d = b.getChannelData(0);
+      for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * level * Math.exp(-3 * i / n);
+      const s = ac.createBufferSource(); s.buffer = b; s.connect(voices[0]); s.start();
+      return Date.now();
+    },
+    bot: () => ({ on: window.botOn, log: window.botLog.slice(), db: window.botDb, peak: window.botPeak, heardPeak: window.heardPeak, quietMs: window.botQuietMs() }),
+    // What arrived at the other end: when there was sound, and with from and to (Date.now() time) the sound itself.
+    ear: () => ({ on: ear.on, log: ear.log.slice() }),
+    heard: (from, to) => {
+      const some = kept.filter((k) => k.t >= from && k.t <= to + 200), all = new Uint8Array(some.reduce((n, k) => n + k.y.byteLength, 0));
+      let at = 0; for (const k of some) { all.set(new Uint8Array(k.y.buffer), at); at += k.y.byteLength; }
+      let s = ''; for (let i = 0; i < all.length; i += 32768) s += String.fromCharCode(...all.subarray(i, i + 32768));
+      return btoa(s);
+    },
+    tile: () => (window.__meetbot ? window.__meetbot.getTile() : null),
+    clicks: () => window.clicks.slice(),
+  });
+  window.loadClip = fake.loadClip;
+  window.playRemote = (clip, more = {}) => fake.say({ clip, ...more });
+  window.botQuietMs = () => (window.botOn ? 0 : Date.now() - (window.botLog.length ? window.botLog[window.botLog.length - 1].t : 0));
+
+  // ---------------------------------------------------------------- orders from the server (tests that cannot reach the page)
+  function listen() {
+    const es = new EventSource('/events');
+    es.onmessage = async (m) => {
+      const { id, fn, args } = JSON.parse(m.data);
+      let res;
+      try { if (typeof fake[fn] !== 'function') throw new Error('no such order: ' + fn); res = { id, ok: true, value: await fake[fn](...args) }; } catch (e) { res = { id, ok: false, error: String((e && e.message) || e) }; }
+      fetch('/result', { method: 'POST', body: JSON.stringify(res) }).catch(() => {});
+    };
+  }
+
+  const first = SCREENS[o.screen] ? o.screen : 'ready';
+  if (first === 'ready' || first === 'switch') getMic().catch((e) => { window.fakeError = String(e); });
+  go(first);
+  listen();
+  window.fakeReady = true;
+})();
+</script>
+</body>
+</html>

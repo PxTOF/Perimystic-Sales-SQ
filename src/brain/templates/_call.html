@@ -1,0 +1,100 @@
+{# The parts of an open call that renew themselves. Each child of a data-list has its own data-piece, so only what changed is put in.
+   `join` is there when the assistant is in the call and speaks. Without it this is the helper beside a call. #}
+{% macro hidden(form_token, call) %}<input type="hidden" name="form_token" value="{{ form_token }}"><input type="hidden" name="call" value="{{ call }}">{% endmacro %}
+
+{% macro first(live, form_token) %}
+<div data-list="first"><section class="card{{ " live" if not live.told }}" data-piece="first" aria-labelledby="say-first">
+{% if live.stopped %}<p class="notice bad" role="note">{{ live.stopped }} End the call politely. No suggestion can be used.</p>{% endif %}
+<div class="top"><h2 id="say-first">Say this first</h2>{% if live.told %}<span class="tag ok">You told them at {{ live.told }}</span>{% else %}<span class="tag warn">Not done yet</span>{% endif %}</div>
+{% if not live.told %}<p class="soft">Everybody in the call has to know about the helper. Say it, or paste it into the chat of the call.</p>{% endif %}
+<p class="{{ "soft" if live.told else "say-now" }}" id="first-words">{{ live.first }}</p>
+<p class="soft">{{ live.goes_to }}</p>
+<div class="acts"><button type="button" data-copy="first-words">Copy these words</button>
+<form class="act" method="post" action="/do/meet/told" data-live>{{ hidden(form_token, live.id) }}{% if live.told %}<button class="quiet" name="go" value="no">Somebody said no to it</button>{% else %}<button class="main" name="go" value="yes">I told them</button>{% endif %}</form></div>
+</section></div>
+{% endmacro %}
+
+{% macro say(s, form_token, kept, join=none) %}
+{% set again = kept.say|default(0) == s.id %}
+<article class="card say{{ " live" if s.yes }}" data-piece="say-{{ s.id }}" id="say-{{ s.id }}">
+<p class="soft">{{ s.who }} said: "{{ s.line }}"</p>
+{% if s.yours %}<p class="notice bad" role="note"><strong>You decide this:</strong> {% for y in s.yours %}{{ y.label }} <strong>"{{ y.words }}"</strong>{{ ", " if not loop.last }}{% endfor %}</p>{% endif %}
+{% if s.fixes %}<p class="notice bad" role="note"><strong>This is your own decision.</strong> Your words name a price, a day, a deal or a promise: "{{ s.fixes }}". The Brain did not suggest it.</p>{% endif %}
+{% if s.yes and join %}<h3>It says this now</h3>
+<p class="say-now">{{ s.body }}</p>
+{% elif s.yes %}<h3>Say this now</h3>
+<p class="say-now" id="say-words-{{ s.id }}">{{ s.body }}</p>
+<form class="acts" method="post" action="/do/meet/say/{{ s.id }}" data-live><input type="hidden" name="form_token" value="{{ form_token }}"><input type="hidden" name="mark" value="{{ s.mark }}">
+<button class="main" name="go" value="said">I said it</button>{% if s.may_copy %}<button type="button" data-copy="say-words-{{ s.id }}">Copy</button>{% endif %}<button class="quiet" name="go" value="back">Take back my yes</button></form>
+{% else %}<h3>{{ "Another way to say it" if s.more else "It could say" if join else "You could say" }}</h3>
+<p class="letter">{{ s.body }}</p>
+{% if s.source %}<p class="soft">From: {{ s.source }}{% if s.to %} <a href="{{ s.to }}">Look at it</a>{% endif %}</p>{% endif %}
+{% if s.why %}<p class="soft">{{ s.why }}{% if s.to and not s.known %} <a href="{{ s.to }}">Tell your Brain the answer</a>{% endif %}</p>{% endif %}
+<form method="post" action="/do/meet/say/{{ s.id }}" data-live><input type="hidden" name="form_token" value="{{ form_token }}"><input type="hidden" name="mark" value="{{ s.mark }}">
+<div class="acts"><button class="main" name="go" value="yes">{{ "Yes, say this" if join else "Yes, I will say this" }}</button><button class="quiet" name="go" value="no">Do not use</button></div>
+<details{% if again %} open{% endif %}><summary>Change the words</summary><label>Your words<textarea name="body" rows="3">{{ kept.words if again else s.body }}</textarea></label>
+<div class="acts"><button name="go" value="edit">Save my words</button></div></details></form>{% endif %}
+</article>
+{% endmacro %}
+
+{% macro ideas(live, form_token, kept, join=none) %}
+<section aria-labelledby="ideas"><h2 id="ideas">{{ "What it could say, after your yes" if join else "What you could say" }}</h2>
+<div data-list="says">
+{% for s in live.says %}{{ say(s, form_token, kept, join) }}{% endfor %}
+{% if live.ai %}<p class="soft" data-piece="ai">An AI looks for better words now. You do not have to wait.</p>{% endif %}
+{% if live.more %}<p class="soft" data-piece="more">{{ live.more }} older suggestion{{ " is" if live.more == 1 else "s are" }} not shown. The questions stand in your notes after the call.</p>{% endif %}
+{% if not live.says and join %}<p class="soft" data-piece="empty">{{ "No suggestion waits. When they ask something, it stands here." if join.talks == "first" else "Only with Asks me first, a suggestion waits here for your yes." }}</p>
+{% elif not live.says %}<div class="empty" data-piece="empty"><strong>Nothing to say yet</strong><span>Add what they say above. When it is a question, a worry or a wish, a suggestion stands here at once.</span></div>{% endif %}
+</div></section>
+{% endmacro %}
+
+{% macro noted(live, join=none) %}
+<div class="two call-notes">
+<section class="card" aria-labelledby="you-decide"><h2 id="you-decide">You decide this</h2><p class="soft">Every price, day, deal and promise that came up. The {{ "assistant" if join else "helper" }} agrees to none of them.</p>
+<ul class="why" data-list="yours">{% for y in live.yours %}<li data-piece="{{ y.key }}"><strong class="danger">{{ y.label }}: "{{ y.words }}"</strong><br><span class="soft">{{ y.who }}: {{ y.text }}</span></li>{% endfor %}{% if not live.yours %}<li data-piece="yours-none">Nothing yet.</li>{% endif %}</ul></section>
+<section class="card" aria-labelledby="live-notes"><h2 id="live-notes">Live notes</h2><p class="soft">The newest line stands on top.</p>
+<ul class="lines" data-list="lines">{% for l in live.lines %}<li data-piece="line-{{ l.id }}"{% if l.me %} class="mine"{% endif %}><span class="soft">{{ l.at }} {{ l.who }}</span><br>{% if l.hot %}<span class="danger">{{ l.text }}</span>{% else %}{{ l.text }}{% endif %}</li>{% endfor %}{% if not live.lines %}<li data-piece="lines-none">No line yet.</li>{% endif %}
+{% if live.older %}<li class="soft" data-piece="lines-older">{{ live.older }} older line{{ " is" if live.older == 1 else "s are" }} in your notes after the call.</li>{% endif %}</ul></section>
+</div>
+{% endmacro %}
+
+{% macro rest(live, form_token, kept={}) %}
+{{ ideas(live, form_token, kept) }}{{ noted(live) }}
+{% endmacro %}
+
+{# The assistant is in the call. The switches come first. Each one is a normal form, so it also works without the script of the page. #}
+{% macro press(go, label, live, form_token, look="", on=none) %}<button name="go" value="{{ go }}" class="{{ look }}"{% if on is not none %} aria-pressed="{{ "true" if on else "false" }}"{% endif %}>{{ label }}</button>{% endmacro %}
+
+{% macro switches(live, join, form_token) %}
+<div data-list="switches"><section class="card switches{{ " live" if join.there }}" data-piece="switches" aria-labelledby="your-switches">
+<h2 id="your-switches" class="sr">Your switches</h2>
+{% if live.stopped %}<p class="notice bad" role="note">{{ live.stopped }} It says nothing more and leaves.</p>{% endif %}
+<p class="now-say {{ join.look }}">{{ join.say }}</p>
+{% if join.trouble %}<p class="notice warn" role="note">{{ join.trouble }}</p>{% endif %}
+{% if join.group %}<p class="soft">More than one other person is in the call, and you count too. So it answers only after somebody says "Hello, wake up".</p>{% endif %}
+<form class="big-buttons" method="post" action="/do/meet/switch" data-live>{{ hidden(form_token, live.id) }}
+{% if join.muted or join.halted %}{{ press("talk", "Let it talk", live, form_token, "main") }}{% else %}{{ press("mute", "Mute it", live, form_token) }}{% endif %}
+{{ press("quiet", "Stop talking now", live, form_token) }}
+{% if not join.over %}{{ press("over", "I take over", live, form_token) }}{% endif %}
+{{ press("leave", "Leave the call", live, form_token, "leave") }}</form>
+<form class="talks" method="post" action="/do/meet/switch" data-live>{{ hidden(form_token, live.id) }}<span class="soft">How it talks</span>
+{% for key, label in join.modes %}{{ press(key, label, live, form_token, on=key == join.talks) }}{% endfor %}
+<span class="soft">{{ {"itself": "It answers simple questions with your saved answers.", "first": "It waits for your yes to each answer.", "never": "It only writes down what is said."}[join.talks] }} When somebody asks if it is an AI, it always tells the truth.</span></form>
+</section></div>
+{% endmacro %}
+
+{% macro joined(live, join, form_token, kept={}) %}
+<section class="card" aria-labelledby="it-said"><h2 id="it-said">What it said</h2>
+<ul class="lines" data-list="said">{% for x in join.said %}<li data-piece="said-{{ x.id }}"><span class="soft">{{ x.at }} {{ x.word }}</span><br><strong>{{ x.body }}</strong>{% if x.line %}<br><span class="soft">They said: "{{ x.line }}"</span>{% endif %}<br><span class="soft">From: {{ x.source }}{% if x.to %} <a href="{{ x.to }}">Look at it</a>{% endif %}</span></li>{% endfor %}
+{% if not join.said %}<li data-piece="said-none">Nothing yet.</li>{% endif %}</ul></section>
+{{ ideas(live, form_token, kept, join) }}
+{{ noted(live, join) }}
+<section class="card" aria-labelledby="still-open"><h2 id="still-open">Still open</h2><p class="soft">Questions without a saved answer. When you teach an answer, it can use it at once.</p>
+<ul class="why" data-list="open">{% for x in join.open %}<li data-piece="open-{{ x.id }}">{{ x.text }}{% if x.to %} <a href="{{ x.to }}">Tell your Brain the answer</a>{% endif %}</li>{% endfor %}{% if not join.open %}<li data-piece="open-none">Nothing yet.</li>{% endif %}</ul></section>
+{% endmacro %}
+
+{% if whole|default(false) %}
+{% if live and join|default(none) %}<div id="call-now" data-at="{{ live.at }}" data-say="{{ join.say }}" data-told="{{ live.told }}">{{ switches(live, join, form_token) }}{{ joined(live, join, form_token) }}</div>
+{% elif live %}<div id="call-now" data-at="{{ live.at }}" data-say="{{ live.say }}" data-told="{{ live.told }}">{{ first(live, form_token) }}{{ rest(live, form_token) }}</div>
+{% else %}<div id="call-now" data-over="1"></div>{% endif %}
+{% endif %}

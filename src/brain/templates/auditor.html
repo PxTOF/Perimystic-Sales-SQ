@@ -1,0 +1,53 @@
+{% extends "base.html" %}{% import "_macros.html" as m %}
+{% block main %}
+<h1>Auditor</h1>
+<p class="lead">The Auditor checks words and stops emails when somebody writes back. Did somebody write back? Paste the reply here at once.</p>
+<p class="soft">It checks each email by itself against the fixed rules. It checks your own rules only with an AI. It never says yes for you.</p>
+<section class="card"><h2>Somebody wrote back?</h2><p class="soft">Paste the reply. All waiting emails and messages to that brand stop at once, also those with your yes. Then the app drafts an answer, if it may. An AI that you connected reads the reply for that.</p>
+{% if not brands %}<div class="empty"><strong>No brand here yet.</strong><span>Add the brand first. Then paste its reply here.</span><a class="button" href="/scout">Open Brands</a></div>{% endif %}
+{% set k = kept if kept.form|default("") == "/do/reply" else {} %}<form method="post" action="/do/reply"><input type="hidden" name="form_token" value="{{ form_token }}">
+<label>Brand<select name="brand"><option value="">Pick one</option>{% for b in brands %}<option value="{{ b.id }}"{% if k.brand|default("") == b.id|string %} selected{% endif %}>{{ b.name }}</option>{% endfor %}</select></label>
+<label>Where did they answer?<select name="channel">{% for way, label in channels.items() %}<option value="{{ way }}"{% if k.channel|default("email") == way %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+<details{% if k.name|default("") %} open{% endif %}><summary>The company is not on the list?</summary>{{ m.box("name", "Its name", k.name|default(""), hint="leave Brand empty then. The app adds the company") }}</details>
+<label class="tick"><input type="checkbox" name="unknown" value="yes"{% if k.unknown|default("") %} checked{% endif %}> I do not know the company yet</label>
+<p class="soft">Leave Brand empty then. The reply waits here, and nothing is stopped until you choose the company.</p>
+<label>What they wrote<textarea name="text" rows="5">{{ k.text|default("") }}</textarea></label><div class="acts"><button class="main">Save the reply</button></div></form></section>
+{% if loose %}<section id="loose"><h2>Replies without a company</h2>
+<p class="notice warn">Nothing is stopped for these yet. Emails and messages to this company can still go out until you choose it.</p>
+<p class="soft">The app looks for a no with fixed rules. They can miss one, so read each reply yourself.</p>
+{% for r in loose %}{% set k = kept if kept.form|default("") == "/do/loose/" ~ r.id ~ "/give" else {} %}<article class="card" id="loose-{{ r.id }}">
+<p class="soft">Saved {{ r.at|when }}{% if r.channel != "email" %}, from {{ channels[r.channel]|default(r.channel) }}{% endif %}</p>
+<blockquote class="keep">{{ r.text[:600] }}{{ "..." if r.text|length > 600 }}</blockquote>
+{% if r.text|length > 600 %}<details><summary>Read all of it</summary><blockquote class="keep">{{ r.text }}</blockquote></details>{% endif %}
+{% if r.refusal %}<p class="notice bad" role="note"><strong>Choose the company now.</strong> {{ r.refusal.why }}{% if r.refusal.words %} Their words: "{{ r.refusal.words }}".{% endif %}<br>You do not know who it is? Then <a href="/sender">stop all email</a> until you do.</p>{% endif %}
+<form method="post" action="/do/loose/{{ r.id }}/give"><input type="hidden" name="form_token" value="{{ form_token }}">
+<label>Which company wrote this?<select name="brand"><option value="">Pick one</option>{% for b in brands %}<option value="{{ b.id }}"{% if k.brand|default("") == b.id|string %} selected{% endif %}>{{ b.name }}</option>{% endfor %}</select></label>
+{{ m.box("name", "Or write a new name", k.name|default(""), hint="only when the company is not on the list. The app adds it") }}
+<div class="acts"><button class="main">Choose this company</button></div></form>
+<div class="acts">{{ m.act("/do/loose/" ~ r.id ~ "/delete", "Delete this reply", form_token, "quiet", ask="Delete this reply? It stops nothing. The older backups are deleted too, and a new one is made. This cannot be undone.") }}</div></article>{% endfor %}</section>{% endif %}
+{% macro reply(r) %}<article class="card" id="reply-{{ r.id }}">
+<header><div><h3><a href="/brands/{{ r.brand_id }}">{{ r.brand }}</a></h3><p class="soft">Saved {{ r.created_at|when }}{% if r.channel != "email" %}, from {{ channels[r.channel]|default(r.channel) }}{% endif %}</p></div>{% if r.shut %}<span class="tag bad">Do not send now</span>{% endif %}</header>
+<blockquote class="keep">{{ r.text[:600] }}{{ "..." if r.text|length > 600 }}</blockquote>
+{{ m.flags(r.flags) }}
+{% if r.listed and r.listed.reply == r.id %}<p class="notice warn">{{ r.listed.say }}, so this company is on your do-not-contact list now. No email goes there.</p>{% if r.listed.undo %}<div class="acts">{{ m.act("/do/brands/" ~ r.brand_id ~ "/take-back", "This was not a no", form_token, "quiet", ask="Take this company off your do-not-contact list again?") }}</div>{% endif %}{% endif %}
+<div class="acts">{% if not r.shut %}{{ m.act("/do/replies/" ~ r.id ~ "/answer", "Draft an answer", form_token) }}{% endif %}<a class="button" href="/brands/{{ r.brand_id }}/page">One page about this brand</a>
+{{ m.act("/do/replies/" ~ r.id ~ "/done", "Open again" if r.done_at else "I answered this", form_token, "quiet", hidden={"go": "no" if r.done_at else "yes"}) }}
+{% if r.refused and r.status != "stopped" %}{{ m.act("/do/brands/" ~ r.brand_id ~ "/decide", "Never contact", form_token, "danger", ask="Stop all emails to this brand?", hidden={"status": "stopped"}) }}{% endif %}</div>
+<details><summary>Is this sorted wrong?</summary><p class="soft">Say what this reply is. When they asked you to stop or to delete their data, that stays.</p>
+<div class="acts">{% for k, label in types.items() if k != r.type %}{{ m.act("/do/replies/" ~ r.id ~ "/type", label, form_token, "quiet", ask="Then nobody writes to them again. Is it a no?" if k == "no" else "", hidden={"kind": k}) }}{% endfor %}</div></details>
+{% if r.answers %}{% if not r.shut %}<p class="soft">{% if r.answers|length > 1 %}{{ r.answers|length }} answers to pick from. {% endif %}Read them, change what you like, then copy one and send it yourself.</p>{% endif %}{% for d in r.answers %}{{ m.mail(d, form_token, kept, flagged=False) }}{% endfor %}{% endif %}</article>{% endmacro %}
+{% if replies %}<section><h2>Replies</h2>{% for r in replies if not r.done_at %}{{ reply(r) }}{% else %}<p class="soft">You answered all of them.</p>{% endfor %}
+{% if replies|selectattr("done_at")|list %}<details><summary>Answered ({{ replies|selectattr("done_at")|list|length }})</summary>{% for r in replies if r.done_at %}{{ reply(r) }}{% endfor %}</details>{% endif %}</section>{% endif %}
+{% if answers %}<section><h2>More answers to copy</h2>{% for d in answers %}{{ m.mail(d, form_token, kept) }}{% endfor %}</section>{% endif %}
+<section class="card" id="check"><h2>Check any words</h2><p class="soft">Say what it is, so only the rules that fit are used. This looks at the fixed rules, your own words and names, and your do-not-contact list. It does not check your own rules, and it never says yes for you.</p>
+<form method="post" action="/do/check-text"><input type="hidden" name="form_token" value="{{ form_token }}">
+<label>What is it?<select name="kind">{% for k, label in kinds.items() %}<option value="{{ k }}"{% if k == kind %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+{{ m.box("subject", "Subject", subject, hint="only for an email") }}
+<details{% if brand or read %} open{% endif %}><summary>Let an AI read the email too</summary><p class="soft">Only for a whole email. The AI that you connected looks for claims that your facts do not hold and for your own rules. This can take a minute.</p>
+<label>For which brand?<select name="brand"><option value="">Pick one</option>{% for b in brands %}<option value="{{ b.id }}"{% if brand == b.id|string %} selected{% endif %}>{{ b.name }}</option>{% endfor %}</select></label>
+<label class="tick"><input type="checkbox" name="ai" value="yes"{% if read %} checked{% endif %}> Let the AI read it too</label></details>
+<label>Paste a text<textarea name="text" rows="7">{{ text }}</textarea></label><div class="acts"><button>Check these words</button></div></form>
+{% if result %}{% if result.stop %}<div class="notice bad" role="alert">{% if text %}<strong>Do not send</strong>{% endif %}<ul class="why">{% for x in result.stop %}<li>{{ x }}</li>{% endfor %}</ul></div>{% else %}<p class="notice" role="status"><strong>{{ clean }}</strong></p>{% endif %}
+{% if read %}{% if read.ai %}{{ m.ai_says(read, me.all_rules) }}{% else %}<p class="soft">No AI was ready, so only the fixed rules looked.</p>{% endif %}{% endif %}
+{% if result.rows %}<details{% if not result.stop %} open{% endif %}><summary>Each rule for: {{ kinds[result.kind] }}</summary>{{ m.checks(result.rows) }}</details>{% endif %}{% endif %}</section>
+{% endblock %}

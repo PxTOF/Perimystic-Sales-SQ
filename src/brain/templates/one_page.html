@@ -1,0 +1,23 @@
+{% extends "base.html" %}{% import "_macros.html" as m %}
+{% block main %}
+<article class="sheet">
+<h1>{{ p.name }}</h1>
+<p class="notice">One page about this brand. It is only for you, and it is not sent to anybody. Every line comes from what is saved. No AI wrote it.</p>
+<div class="acts noprint"><button type="button" data-print="1">Print this page</button><a class="button" href="/brands/{{ b.id }}">Back to the brand</a><a class="button quiet" href="/auditor">Auditor</a></div>
+{{ m.flags(p.flags) }}
+<section><h2>Who they are</h2>{% if p.who %}<ul class="why">{% for label, value in p.who %}<li>{{ label }}: {{ value }}</li>{% endfor %}</ul>{% else %}<p class="soft">Nothing is saved yet.</p>{% endif %}
+{% if p.notes %}<p class="soft">Your notes about this brand are not on this page. They stand on the page of the brand.</p>{% endif %}</section>
+<section><h2>What we know, and from where</h2>{% if p.facts %}<ul class="why">{% for f in p.facts %}<li>{{ f.text }} <span class="soft">From: {{ "you" if f.source == "you" else f.source or "no source" }}</span></li>{% endfor %}</ul>{% else %}<p class="soft">No fact is saved yet.</p>{% endif %}</section>
+<section><h2>What we sent, and when</h2>{% for d in p.sent %}<div class="option"><p><strong>{{ d.subject }}</strong> <span class="soft">{{ d.at|when }}{% if d.to %}, to {{ d.to }}{% endif %}. {{ d.say }}</span></p><p class="keep">{{ d.body }}</p></div>{% else %}<p class="soft">Nothing was sent yet.</p>{% endfor %}
+<p class="soft">Answers that you sent by hand are not here, because the app does not see them.</p></section>
+<section><h2>What they wrote</h2>{% for r in p.wrote %}<blockquote class="keep">{{ r.text }}</blockquote><p class="soft">Saved {{ r.created_at|when }}</p>{% else %}<p class="soft">{{ "They wrote back once. You deleted their words." if p.back else "Nothing yet." }}</p>{% endfor %}</section>
+<section><h2>What they ask</h2>{% if p.asks %}<ul class="why">{% for a in p.asks %}<li>{{ a.ask }}</li>{% endfor %}</ul>{% else %}<p class="soft">The app found no clear question. Read their words above.</p>{% endif %}</section>
+<section><h2>What fits from your own answers</h2>
+{% for ask, answer in p.fits %}<p><strong>{{ ask }}</strong><br>{{ answer }}</p>{% else %}<p class="soft">None of your saved questions and answers fits their words.</p>{% endfor %}
+<h3>What you offer</h3><p class="keep">{{ p.offer or "Not filled in yet." }}</p>
+<h3>Why they pick you</h3><p class="keep">{{ p.why_us or "Not filled in yet." }}</p>
+<h3>Proof you may use</h3>{% if p.proof %}<ul class="why">{% for x in p.proof %}<li>{{ x }}</li>{% endfor %}</ul>{% else %}<p>None saved.</p>{% endif %}</section>
+<section><h2>What is still open</h2>{% if p.open %}<ul class="why">{% for x in p.open %}<li>{{ x }}</li>{% endfor %}</ul>{% else %}<p class="soft">The app found nothing open. Read it yourself.</p>{% endif %}</section>
+<section><h2>What only you decide</h2><ul class="why">{% for x in p.yours %}<li>{{ x }}</li>{% endfor %}</ul></section>
+</article>
+{% endblock %}

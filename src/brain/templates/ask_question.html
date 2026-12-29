@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% set k = kept if kept.form|default("") == path else {} %}
+{% block main %}
+<section class="card">
+<div class="progress"><label for="how-far">Question {{ number }} of {{ total }}. {{ state.done }} answered so far</label><progress id="how-far" max="{{ total }}" value="{{ number }}">{{ number }} of {{ total }}</progress></div>
+<p class="soft">{{ q.group }}</p>
+<h1>{{ q.ask }}</h1>
+<p class="lead">{{ q.say }}</p>
+{% if q.name == "approval" %}<div><p><strong>Always yours. Nobody can switch this off.</strong></p>
+<ul class="checks">{% for x in always_yours %}<li><span class="mark yes" aria-hidden="true">✓</span><span>{{ x }} <span class="tag ok">Always on</span></span></li>{% endfor %}</ul></div>{% endif %}
+{% if q.name == "contact" and never %}<p class="notice ok">{{ never }} already on your do-not-contact list. Write only new names here. <a href="/setup#never">See the list</a>.</p>{% endif %}
+<form class="question" method="post" action="/do/ask/questions/{{ q.name }}"><input type="hidden" name="form_token" value="{{ form_token }}"><input type="hidden" name="from" value="{{ came }}"><input type="hidden" name="was" value="{{ was }}">
+{% for b in q.boxes %}
+{% set old = k[b.name]|default(values[b.name]) %}
+<label for="{{ b.name }}">{{ b.label }}{% if b.hint %} <span class="soft">{{ b.hint }}</span>{% endif %}</label>
+{% if b.name == "minutes" %}<select id="minutes" name="minutes">{% for n in lengths %}<option value="{{ n }}"{% if n|string == old|string %} selected{% endif %}>{{ n }} minutes</option>{% endfor %}</select>
+{% elif b.rows %}<textarea id="{{ b.name }}" name="{{ b.name }}" rows="{{ b.rows }}" aria-describedby="example"{% if loop.first %} autofocus{% endif %}>
+{{ old }}</textarea>
+{% else %}<input id="{{ b.name }}" name="{{ b.name }}" value="{{ old }}" aria-describedby="example" autocomplete="off"{% if loop.first %} autofocus{% endif %}>{% endif %}
+{% if k[b.name] is defined and values[b.name] and k[b.name]|string|replace("\r\n", "\n")|trim != values[b.name]|string|trim %}<p><strong>Saved now:</strong> <span class="keep">{{ values[b.name] }}</span></p>{% endif %}
+{% if b.chips %}<div class="acts ready-words">{% for c in b.chips %}<button type="button" class="chip" data-for="{{ b.name }}"{% if b.adds %} data-adds="1"{% endif %}>{{ c }}</button>{% endfor %}</div>{% endif %}
+{% endfor %}
+<div><p><strong>Example answer</strong> <span class="soft">from an invented company</span></p>
+<blockquote class="keep" id="example">{{ q.example }}</blockquote></div>
+{% if not q.needed %}<p class="soft">You can leave this open. {{ q.why }}</p>{% endif %}
+<div class="acts"><button class="main" name="go" value="next">{{ "Save" if came else "Save and finish" if number == total else "Next" }}</button>
+<button name="go" value="skip">Skip for now</button>
+{% for g in state.groups %}{% for r in g.rows if r.name == q.name and not r.needed and not r.text and not r.none %}<button name="go" value="none">Nothing to add</button>{% endfor %}{% endfor %}
+<button class="quiet" name="go" value="back">Back</button></div>
+</form>
+</section>
+{% endblock %}

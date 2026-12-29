@@ -1,0 +1,89 @@
+{# The name of Perimystic, with the mark that turns through all five. motion.js turns it #}
+{% macro logo() %}<span class="lg" aria-hidden="true"><img src="/look/marks/pm.svg" alt=""><span class="slot">{% for k in ("ast", "eyes", "squig", "bloom", "bolt") %}<i class="pm mk{{ " on" if loop.first }}" data-k="{{ k }}"></i>{% endfor %}</span></span>{% endmacro %}
+
+{% macro act(to, label, form_token, look="", ask="", hidden={}, say="") %}
+<form class="act" method="post" action="{{ to }}"{% if ask %} data-ask="{{ ask }}"{% endif %}><input type="hidden" name="form_token" value="{{ form_token }}">
+{% for k, v in hidden.items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}<button class="{{ look }}"{% if say %} aria-label="{{ say }}"{% endif %}>{{ label }}</button></form>
+{% endmacro %}
+
+{% macro box(name, label, value="", hint="", rows=0, wide=False, type="text", example="") %}
+<label{% if wide %} class="wide"{% endif %}>{{ label }}{% if hint %} <span class="soft">{{ hint }}</span>{% endif %}
+{% if rows %}<textarea name="{{ name }}" rows="{{ rows }}" placeholder="{{ example }}">{{ value }}</textarea>{% else %}<input name="{{ name }}" type="{{ type }}" value="{{ value }}" placeholder="{{ example }}" autocomplete="off">{% endif %}</label>
+{% endmacro %}
+
+{% macro checks(rows) %}
+<ul class="checks">
+{% for r in rows %}<li><span class="mark {{ "yes" if r.ok else "no" if r.hard else "" }}">{{ "✓" if r.ok else "!" }}</span><span>{{ r.label }}{% if r.why %}<br><span class="soft">{{ r.why }}</span>{% endif %}</span></li>{% endfor %}
+</ul>
+{% endmacro %}
+
+{# `home` says the same without the names of the helpers #}
+{% macro ai_says(d, rules, home=False) %}
+{% if d.ai %}<h4>{{ "What the check says" if home else "What the AI Auditor says" }}</h4><ul class="why">
+{% for x in d.ai.broken_rules|default([]) %}<li>Breaks your rule: "{{ x }}"</li>{% endfor %}
+{% for x in d.ai.unsupported|default([]) %}<li>Not proven: "{{ x.text }}" {{ x.why }}</li>{% endfor %}
+{% for x in d.ai.too_generic|default([]) %}<li>Fits any brand: "{{ x.text }}" {{ x.why }}</li>{% endfor %}
+{% for x in d.ai.missing|default([]) %}<li>A hint: {{ x }}</li>{% endfor %}
+{% if d.ai.injection_suspected|default(false) %}<li>This text or a fact may hold orders for an AI. Read both with care.</li>{% endif %}
+{% if d.old %}<li>{{ "You changed your answers after the app checked this. Open it in Messages to let the app check it again." if home else "You changed your answers after the Auditor read this. Press Ask the Auditor in Messages to read it again." }}</li>{% elif not d.found %}<li>Nothing wrong found. Read it yourself all the same.</li>{% endif %}
+{% if d.same %}<li>The same AI wrote and read this text, so read it with extra care.</li>{% endif %}
+{% if rules and d.ai.broken_rules is not defined %}<li>Your own rules were not checked. Check them yourself.</li>{% endif %}</ul>
+{% elif not d.unread %}<p class="soft">No AI read this text, only the fixed rules were checked. Check each claim{{ " and your own rules" if rules }} yourself.</p>{% endif %}
+{% endmacro %}
+
+{% macro flags(rows) %}
+{% for f in rows %}<p class="notice bad" role="note"><strong>{{ "Do not send now." if f.shut else "Read this first." }}</strong> {{ f.why }}{% if f.words %} Their words: "{{ f.words }}".{% endif %}<br>{{ f.do }}</p>{% endfor %}
+{% endmacro %}
+
+{% macro mail(d, form_token, kept, rules=(), flagged=True) %}
+<article class="card mail" id="draft-{{ d.id }}">
+  <header><div><h3><a href="/brands/{{ d.brand_id }}">{{ d.brand }}</a></h3><p class="soft">{{ {"first": "First email", "followup": "Follow-up", "reply": "Answer, a draft only"}[d.kind] }}{% if d.to_email %} to {{ d.to_email }}{% endif %} · {{ d.words }} words · written by {{ d.made_by }}</p></div>
+  {% if d.status == "sent" %}<span class="tag ok">Sent {{ d.sent_at|when }}</span>{% elif d.status == "approved" %}<span class="tag ok">Your yes, {{ d.approved_at|when }}</span>{% elif d.status == "ready" and d.stop %}<span class="tag bad">Not ready</span>{% elif d.status == "ready" %}<span class="tag warn">Waits for you</span>{% else %}<span class="tag">{{ {"parked": "Put aside", "rejected": "You said no", "blocked": "Stopped"}[d.status] }}</span>{% endif %}</header>
+  {% if d.idea %}<p><strong>{{ d.idea }}</strong></p>{% endif %}
+  {% if flagged %}{{ flags(d.flags) }}{% else %}{{ flags(d.flags|selectattr("name", "in", ["rule", "word"])) }}{% endif %}
+  {% if d.stop %}<p class="notice bad">{{ d.stop }}</p>{% endif %}
+  {% if d.soon and not d.stop %}<p class="notice warn">{{ d.soon }}</p><div class="acts">{{ act("/do/brands/" ~ d.brand_id ~ "/soon", "Go on now", form_token, "quiet", hidden={"channel": "email"}, say="Write an email to " ~ d.brand ~ " now too") }}</div>{% endif %}
+  {% if d.size %}<p class="notice warn">{{ d.size }}</p>{% endif %}
+  {% if d.why %}<p class="soft">{{ d.why }}</p>{% endif %}
+  <p><strong>{{ d.subject }}</strong></p>
+  <pre class="letter" id="body-{{ d.id }}">{{ d.body }}</pre>
+  {% if d.status in ("ready", "approved") %}
+  {% if d.unread %}<p class="notice warn">The Auditor has not read these words yet. Wait for it, or press Ask the Auditor, before your yes.</p>{% endif %}
+  <details{% if d.stop or d.found or d.old %} open{% endif %}><summary>Checks</summary>{{ checks(d.checks) }}
+  {% if d.kind != "reply" %}{{ ai_says(d, rules) }}{% endif %}</details>
+  {% endif %}
+  {% if d.status in ("ready", "parked") and not d.went %}
+  <details{% if kept.id|default(0) == d.id %} open data-kept="1"{% endif %}><summary>Change the words</summary>
+  <form method="post" action="/do/drafts/{{ d.id }}/edit"><input type="hidden" name="form_token" value="{{ form_token }}">
+    {{ box("subject", "Subject", kept.subject if kept.id|default(0) == d.id else d.subject) }}
+    {{ box("body", "Text", kept.body if kept.id|default(0) == d.id else d.body, rows=12) }}
+    <div class="acts"><button>Save the new words</button></div></form></details>
+  {% endif %}
+  {% if d.status == "approved" and not d.went and not d.stop %}<p class="soft">You do not send this one. The Sender sends it by itself after you press Start sending in <a href="/sender">Sender</a>.</p>{% endif %}
+  <div class="acts">
+  {% if d.kind == "reply" %}{% if d.shut %}<p class="soft">There is no copy button while a "Do not send now" is up.</p>{% else %}<button type="button" data-copy="body-{{ d.id }}">Copy the answer</button>{% endif %}
+  {% elif d.status == "ready" and not d.stop and not d.soon %}{{ act("/do/approve", "Yes, this exact text", form_token, "main", hidden={"item": d.id ~ ":" ~ d.mark}) }}{% endif %}
+  {% if d.status == "ready" %}{{ act("/do/drafts/" ~ d.id ~ "/audit", "Ask the Auditor", form_token) }}{{ act("/do/drafts/" ~ d.id ~ "/move", "Later, put it aside", form_token, hidden={"to": "parked"}) }}{{ act("/do/drafts/" ~ d.id ~ "/move", "No, do not send it", form_token, "quiet", hidden={"to": "rejected"}) }}
+  {% elif d.status == "approved" and not d.went %}{{ act("/do/drafts/" ~ d.id ~ "/move", "Take back my yes", form_token, hidden={"to": "ready"}) }}
+  {% elif d.status in ("parked", "rejected") %}{{ act("/do/drafts/" ~ d.id ~ "/move", "Bring it back", form_token, hidden={"to": "ready"}) }}{% endif %}
+  </div>
+</article>
+{% endmacro %}
+
+{# s["keys"] and s["get"], because s.keys and s.get are functions that each dict has #}
+{% macro services(rows, form_token) %}
+<ul class="list ai">{% for s in rows %}<li><div class="grow"><strong>{{ s.label }}</strong>{% if not s.saved %} <span class="tag">No key yet</span>{% endif %}<br><span class="soft">{{ s.tip }}</span></div>
+<a class="button" href="{{ s["get"]|link }}" target="_blank" rel="noopener noreferrer" aria-label="Get a key for {{ s.label }}">Get a key</a>
+{% for k in s["keys"] %}<div class="row full key"><div class="grow"><strong>Key {{ k.n }}</strong> {% if k.rests %}<span class="tag warn">Rests until {{ k.until }}</span>{% elif not k.test %}<span class="tag warn">Saved, not tested</span>{% elif k.test.ok %}<span class="tag ok">Works</span>{% elif k.test.busy %}<span class="tag warn">Busy now</span>{% else %}<span class="tag bad">Does not work</span>{% endif %}
+{% if k.rests or k.test and not k.test.ok %}<br><span class="soft">{{ k.rests[0]|upper ~ k.rests[1:] ~ "." if k.rests else k.test.say }}</span>{% endif %}</div>
+{{ act("/do/ai-test", "Test", form_token, hidden={"name": s.name, "n": k.n}, say="Test key " ~ k.n ~ " of " ~ s.label) }}{{ act("/do/ai-key/remove", "Remove key", form_token, "quiet", ask="Remove key " ~ k.n ~ " of " ~ s.label ~ " from the Keychain?", hidden={"name": s.name, "n": k.n}, say="Remove key " ~ k.n ~ " of " ~ s.label) }}</div>
+{% endfor %}
+{% if s.paste and s.room %}<form class="row full" method="post" action="/do/ai-key"><input type="hidden" name="form_token" value="{{ form_token }}"><input type="hidden" name="name" value="{{ s.name }}">
+<label class="grow">{{ "Paste one more key" if s.saved else "Paste the key" }}<span class="sr"> of {{ s.label }}</span><input type="password" name="key" autocomplete="off"></label>
+{% if s.needs_id %}<label class="grow">Account ID{% if s.saved %} <span class="soft">only for another account</span>{% endif %}<input name="account" autocomplete="off"></label>{% endif %}<button>Save key</button></form>
+{% elif s.paste %}<p class="soft full">{{ s["keys"]|length }} keys are the most for one service.</p>{% endif %}</li>{% endfor %}</ul>
+{% endmacro %}
+
+{% macro google_steps() %}
+<ol class="why"><li>Turn on 2-Step Verification in your Google account.</li><li>Open <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener noreferrer">myaccount.google.com/apppasswords</a>, make an app password, and copy the 16 letters. Some work accounts do not offer this.</li><li>Paste the 16 letters here. Never paste your normal password.</li></ol>
+{% endmacro %}

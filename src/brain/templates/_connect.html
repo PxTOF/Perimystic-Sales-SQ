@@ -1,0 +1,108 @@
+{# The three ways to think. The page Connect your brain and question 12 show the same cards and the same steps. #}
+{% import "_macros.html" as m %}
+
+{% macro cards(brain, form_token) %}
+{% if not brain.pick.way %}<p class="notice bad" role="alert">{{ brain.now.say }}</p>
+{% elif brain.open %}<p class="soft">You did not pick yet. Until you do, the app uses only free AI keys that you saved here.</p>{% endif %}
+<div class="ways">{% for w in brain.ways %}
+<div class="card{% if w.chosen %} live{% endif %}"><header><h2>{{ w.name }}</h2><span class="tag {{ w.look }}">{{ w.tag }}</span></header>
+<p>{{ w.line }}</p>
+<dl><dt>What it costs</dt><dd>{{ w.cost }}</dd><dt>Now</dt><dd>{{ w.say }}</dd></dl>
+<details class="more"><summary>Good for, and limits</summary><dl><dt>Good for</dt><dd>{{ w.good }}</dd><dt>Limits</dt>{% for x in w.limits %}<dd>{{ x }}</dd>{% endfor %}</dl></details>
+{% if w.chosen %}<p class="picked"><span class="tag ok">You picked this</span></p>
+{% else %}<form class="picked" method="post" action="/do/connect"{% if w.ask %} data-ask="{{ w.ask }}"{% endif %}><input type="hidden" name="form_token" value="{{ form_token }}"><input type="hidden" name="way" value="{{ w.key }}">
+{% if w.tick %}<label class="tick"><input type="checkbox" name="keys_too" value="1"{% if w.ticked %} checked{% endif %}> {{ w.tick }}</label>{% endif %}<button>{{ w.use }}</button></form>{% endif %}</div>
+{% endfor %}</div>
+{% endmacro %}
+
+{% macro part(id, name, open) %}
+<section class="card" id="{{ id }}">{% if open %}<h2>{{ name }}</h2>
+{{ caller() }}{% else %}<details><summary><h2>{{ name }}</h2></summary>
+<div class="inside">{{ caller() }}</div></details>{% endif %}</section>
+{% endmacro %}
+
+{% macro copy(id, text, label="Copy this line") %}
+<pre class="code" id="{{ id }}">{{ text }}</pre><div class="acts"><button type="button" data-copy="{{ id }}">{{ label }}</button></div>
+{% endmacro %}
+
+{% macro tick(w, form_token) %}
+<form class="acts" method="post" action="/do/connect"><input type="hidden" name="form_token" value="{{ form_token }}"><input type="hidden" name="way" value="{{ w.key }}">
+<label class="tick"><input type="checkbox" name="keys_too" value="1"{% if w.ticked %} checked{% endif %}> {{ w.tick }}</label><button>Save</button></form>
+{% endmacro %}
+
+{% macro parts(brain, form_token, path) %}
+{% set pick, c, muse, mine, meta = brain.pick, brain.claude, brain.muse, brain.ways[1], brain.ways[2] %}
+{% call part("keys", "Free AI keys", pick.way == "keys") %}
+{% if pick.agent and not pick.uses_keys %}<p class="notice warn">Your free AI keys are not used now, because you picked {{ brain.now.name }} only.</p>{% endif %}
+<p class="soft">Press Get a key and make a key on that website. Paste it here, press Save key, then press Test. The key goes into the macOS Keychain and never into a file.</p>
+<p class="soft">One key is enough to start. An AI service sees the facts about a brand, the first name of the person, the emails, the replies, your answers about your company and, after everybody in it was told, single lines of a live call. It may keep them or learn from them.</p>
+{% set shown = brain.services|selectattr("saved")|list or brain.services[:1] %}{% set names = shown|map(attribute="name")|list %}
+{{ m.services(shown, form_token) }}
+<details class="more"><summary>More free AI services, and more keys</summary>
+<p class="soft">Keys of different services help most, because most services count the limit for your whole account. A second key of the same account mostly gives no more room. Do not open more accounts only to get around a limit. Many services do not allow that.</p>
+{{ m.services(brain.services|rejectattr("name", "in", names)|list, form_token) }}</details>
+<details class="more"><summary>Who is asked first</summary>
+<p class="soft">When a key is full or refused, your next key of that service takes over by itself, and then the next service. A slow service is left out too. The one that did not answer rests for a while.</p>
+<form class="fields" method="post" action="/do/connect/first"><input type="hidden" name="form_token" value="{{ form_token }}">
+{% for f in brain.firsts %}<div><label>{{ f.name }}: {{ f.work }}<select name="{{ f.job }}"><option value="">Automatic</option>{% for s in f.services %}<option value="{{ s.name }}"{% if f.pick == s.name %} selected{% endif %}>{{ s.label }}{% if not s.saved %}, no key yet{% endif %}</option>{% endfor %}</select></label>
+<p class="soft">{% if f.order %}Order now: {{ f.order|join(", then ") }}.{% else %}Nobody can be asked for this now.{% endif %}</p></div>
+{% endfor %}<button>Save the order</button></form></details>
+{% endcall %}
+
+{% call part("claude", "Claude", pick.way == "claude") %}
+<p><span class="tag {{ mine.look }}">{{ mine.tag }}</span> {{ mine.say }}</p>
+{% if c.pays %}<p class="notice warn">You are not signed in with a Claude plan. With a Claude Console account each use costs money.</p>{% endif %}
+{% if c.state != "in" %}<h3>Still to do</h3>
+<ol class="do">
+{% if c.state == "missing" %}<li><p>Open the app Terminal, paste this line and press Return. It gets Claude Code from Anthropic.</p>{{ copy("claude-install", brain.commands.install) }}</li>
+{% elif c.state == "odd" %}<li><p>Your Claude Code may be too old. Open the app Terminal, paste this line and press Return.</p>{{ copy("claude-renew", brain.commands.renew) }}</li>{% endif %}
+<li><p>{{ "Close the Terminal window and open a new one." if c.state == "missing" else "Open the app Terminal." }} Paste this line and press Return. Your browser shows a page of Anthropic, and you sign in there.</p>{{ copy("claude-sign-in", brain.commands.sign_in) }}</li>
+<li><p>Come back to this page and look again.</p><div class="acts"><a class="button" href="{{ path }}">Look again</a></div></li></ol>{% endif %}
+<p class="soft">Perimystic Sales SQ never asks for your Claude password and never sees your sign-in. Claude gets only the words for one piece of work and gives words back. It cannot open a file or go online for this app.</p>
+{% if c.state in ("in", "odd") %}<div class="acts">{{ m.act("/do/connect/test-claude", "Test Claude", form_token, "main" if mine.look != "ok" and path == "/connect" else "") }}</div>
+<p class="soft">Claude then gets one tiny question for each model that you picked. No word about you goes along.</p>{% endif %}
+<details class="more"><summary>Which model does the work</summary>
+<form class="fields" method="post" action="/do/connect/models"><input type="hidden" name="form_token" value="{{ form_token }}">
+{% for f in brain.firsts %}<label>{{ f.name }}: {{ f.work }}<select name="{{ f.job }}">{% for model, say in brain.models.items() %}<option value="{{ model }}"{% if pick.models[f.job] == model %} selected{% endif %}>{{ say }}</option>{% endfor %}</select></label>
+{% endfor %}<button>Save the models</button></form></details>
+{% if pick.way == "claude" %}<details class="more"><summary>When Claude cannot answer</summary>
+<p class="soft">Without this tick the app then makes simple text. With it, your free AI services see the same words as Claude.</p>{{ tick(mine, form_token) }}</details>{% endif %}
+<details class="more"><summary>Let Claude work on its own side</summary>
+<p class="soft">Claude can also work with this app while you talk with it. It asks you the questions, adds brands, reads websites and writes emails.</p>
+<ol class="do">
+{% if not pick.agent %}<li><p>First press Use Claude above. Without it, every command says no.</p></li>{% endif %}
+<li><p>Open the app Terminal, paste this line and press Return. It opens Claude Code in the folder of this app.</p>{{ copy("claude-start", brain.commands.start) }}</li>
+<li><p>Claude Code asks if you trust this folder, and if it may use the server sales-sq. Say yes if you got this app from the page that you trust.</p></li>
+<li><p>Paste this text and press Return.</p>{{ copy("claude-prompt", brain.prompts.claude, "Copy the text for Claude") }}</li></ol>
+{% if muse.seen and muse.seen.who == "Claude" %}<p>{{ muse.seen.say }}</p>{% endif %}</details>
+<details class="more"><summary>Or use the Claude app</summary>
+<p class="soft">In the Claude app open Settings, then Developer, then Edit Config. Put this text into the file claude_desktop_config.json. If the file already holds something, add only the part sales-sq. Then quit the Claude app, open it again, and paste the text for Claude from above into a new chat. We did not test this with the Claude app.</p>
+{{ copy("claude-app", brain.app_config, "Copy the text for the Claude app") }}</details>
+<p class="soft">The guide CONNECT-CLAUDE.md in the app folder shows all steps. Read its part "The rules of Anthropic" before you use Claude for more than a try.</p>
+{% endcall %}
+
+{% call part("muse", "Muse", pick.way == "muse") %}
+<p><span class="tag {{ meta.look }}">{{ meta.tag }}</span> {{ meta.say }}</p>
+<p class="soft">Muse thinks on the computers of Meta and works on this Mac with the commands of this app. If you want an email from Muse, ask Muse for it. The buttons in this app cannot use Muse.</p>
+<ol class="do">
+<li><p>Get the Muse app for the Mac from Meta and sign in there. Never type that password here.</p></li>
+{% if pick.way != "muse" %}<li><p>Press Use Muse above. Only then may Muse work here.</p></li>{% endif %}
+<li><p>See if the commands work on this Mac.</p>{{ m.act("/do/connect/test-muse", "Test the commands", form_token) }}</li>
+<li><p>In Muse open Muse Settings &gt; File system access &gt; Allowed folders, and add this folder.</p>{{ copy("muse-folder", brain.folder, "Copy the folder") }}<p class="soft">Do not add the folder with your private data, {{ brain.data }}. Leave it out of Blocked folders too, because this could stop the commands.</p></li>
+<li><p>In Muse look at Run commands. Choose that Muse asks you before each action.</p></li>
+<li><p>If Computer use is on in Muse, open Blocked apps and add Perimystic Sales SQ. Then Muse cannot click in this window, and only you press yes.</p></li>
+<li><p>Copy this text and paste it into a chat in Muse.</p>{{ copy("muse-prompt", brain.prompts.muse, "Copy the text for Muse") }}</li></ol>
+{% if not muse.seen %}<p>No agent was here yet.</p>{% endif %}
+{% if pick.way == "muse" %}<h3>The buttons in this app</h3>
+<p class="soft">Without this tick they make simple text. With it, your free AI services see the words for this work and, after everybody in it was told, single lines of a live call.</p>{{ tick(meta, form_token) }}{% endif %}
+<h3>What Muse may never do</h3>
+<p class="soft">No command says yes to an email or a message, sends one, names a price or agrees to a time. No command shows your price range, your times for calls, your do-not-contact list, private notes, keys or passwords. None shows what was said in a call, unless you saved it in a note that is not private. But Muse has the rights of your Mac account, so read what it wants to do before you allow it.</p>
+<p class="soft">We did not test this with a real Muse account. The guide CONNECT-MUSE.md in the app folder shows all steps.</p>
+{% endcall %}
+
+<section class="card" id="agents"><details><summary><h2>What an AI agent may do</h2></summary>
+<p class="soft">Claude Code and Muse are agents when they work here while you talk with them.</p>
+<div class="two"><div><h3>An agent may</h3><ul class="why"><li>ask you the questions and save your answers</li><li>add brands and read their websites</li><li>say if a brand looks like a client you want</li><li>write emails and check them</li><li>write short messages for Instagram and LinkedIn</li><li>draft an answer when somebody writes back</li><li>put somebody on your do-not-contact list, and stop all email</li></ul></div>
+<div><h3>Only you</h3><ul class="why"><li>say yes to an email or a message, or change it</li><li>start the sending. Then the Sender sends the emails with your yes by itself</li><li>copy and send a message or an answer</li><li>decide if a brand is a good fit</li><li>name a price, and agree to a day, a time or a deal</li><li>fill in your price range and your times for calls</li><li>connect Gmail and AI keys, and pick who does the thinking</li></ul></div></div>
+<p class="soft">When an agent wrote answers for you, read them on the page <a href="/ask">Ask your Brain</a>. Until then no email gets a yes. The guides CONNECT-CLAUDE.md and CONNECT-MUSE.md are in the app folder.</p></details></section>
+{% endmacro %}

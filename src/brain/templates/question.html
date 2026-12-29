@@ -1,0 +1,38 @@
+{% extends "first.html" %}{% import "_macros.html" as m %}{% import "_connect.html" as who %}
+{% set k = kept if kept.form|default("") == path else {} %}
+{% block main %}
+<p class="which"><strong>{{ "Ask your Brain" if brand_part else "Connect Gmail and AI" }}</strong> <span>{{ "Change your answer" if done else "Step 1 of 3" if brand_part else "Step 2 of 3" }}</span></p>
+{% if not done %}<div class="progress"><label for="how-far">{{ "Question" if brand_part else "Part" }} {{ number }} of {{ total }}</label><progress id="how-far" max="{{ total }}" value="{{ number }}">{{ number }} of {{ total }}</progress></div>{% endif %}
+<h1>{{ ask }}</h1>
+<p class="lead">{{ say }}</p>
+{% if step.name == "ai" %}<p class="soft">Not sure? Take the free AI keys. A key is like a password that an AI service gives to you, and one is enough. What you press here counts at once. When you are ready, press Done at the end of this page.</p>{{ who.cards(brain, form_token) }}{{ who.parts(brain, form_token, path) }}{% endif %}
+{% if step.name == "email" %}{{ m.google_steps() }}{% endif %}
+<form class="question" method="post" action="/do/welcome/{{ step.name }}"><input type="hidden" name="form_token" value="{{ form_token }}"><input type="hidden" name="was" value="{{ was }}">
+{% for b in step.boxes %}
+{% set old = k[b.name]|default(values[b.name]) %}
+{% set grey = example[b.name] if example[b.name] is string else example[b.name]|join("\n") %}
+<label for="{{ b.name }}">{{ b.label }}{% if b.hint %} <span class="soft">{{ b.hint }}</span>{% endif %}</label>
+{% if b.rows %}<textarea id="{{ b.name }}" name="{{ b.name }}" rows="{{ b.rows }}" placeholder="For example: {{ grey }}"{% if loop.first %} autofocus{% endif %}>{{ old }}</textarea>
+{% else %}<input id="{{ b.name }}" name="{{ b.name }}" value="{{ old }}" placeholder="For example: {{ grey }}" autocomplete="off"{% if loop.first %} autofocus{% endif %}>{% endif %}
+{% if b.chips %}<div class="acts ready-words">{% for c in b.chips %}<button type="button" class="chip" data-for="{{ b.name }}"{% if b.adds %} data-adds="1"{% endif %}>{{ c }}</button>{% endfor %}</div>{% endif %}
+{% endfor %}
+{% if step.name == "never" %}
+{% if never %}<p class="notice ok">{{ never }} already on your list. Write only new names here.{% if done %} <a href="/setup#never">See the list</a>.{% endif %}</p>{% endif %}
+<label for="never_brands">Brands <span class="soft">one on each line</span></label>
+<textarea id="never_brands" name="never_brands" rows="4" placeholder="For example: Paper Moon Candles&#10;shop.example.com" autofocus>{{ k.never_brands|default("") }}</textarea>
+<label for="never_people">People <span class="soft">one on each line</span></label>
+<textarea id="never_people" name="never_people" rows="3" placeholder="For example: Kim Sample&#10;kim@example.com">{{ k.never_people|default("") }}</textarea>
+{% endif %}
+{% if step.name == "email" %}
+{% for a in accounts %}<p class="notice {{ "ok" if a.saved else "warn" }}">{{ a.address }}: {{ "the app password is saved in the Keychain." if a.saved else "no app password yet." }}</p>{% endfor %}
+<label for="address">Gmail address</label>
+<input id="address" name="address" value="{{ k.address|default(accounts[0].address if accounts else "") }}" placeholder="you@example.com" autocomplete="off" autofocus>
+<label for="password">App password <span class="soft">16 letters from Google</span></label>
+<input id="password" name="password" type="password" autocomplete="off">
+{% endif %}
+{% if step.skip %}<p class="soft">{{ "If you skip this:" if step.name in ("never", "email", "ai") else "If you leave this empty:" }} {{ step.skip }}</p>{% endif %}
+<div class="acts"><button class="main" name="go" value="next">{{ "Save" if done and step.name != "ai" else "Done" if done or step.name == "ai" else "Next" }}</button>
+{% if step.skip and not done %}<button name="go" value="skip">Skip for now</button>{% endif %}
+<button class="quiet" name="go" value="back">{{ "Cancel" if done else "Back" }}</button></div>
+</form>
+{% endblock %}

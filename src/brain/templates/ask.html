@@ -1,0 +1,74 @@
+{% extends "base.html" %}{% import "_macros.html" as m %}
+{% set typed = kept if kept.form|default("") == "/do/ask/answer" else {} %}
+{% set note = kept if kept.form|default("") == "/do/note" else {} %}
+{% set unknown = q and not old and (not found or said is not none and not said) %}
+{# only one button of the page is the main one: what helps most right now #}
+{% set best = "read" if unread else "save" if typed or unknown else "ask" if q or not state.next else "next" %}
+{% macro answer(r) %}<li><div class="grow"><span class="soft">{{ r.short }}</span>{% if unread and r.name in unread.names %} <span class="tag warn">{{ unread.who }} wrote this</span>{% endif %}<br><span class="keep">{{ r.text }}</span>{% if unread and unread.was[r.name] is defined and unread.was[r.name] != r.text %}<br><span class="soft">Before:</span> <span class="keep soft">{{ unread.was[r.name] }}</span>{% endif %}<br><span class="soft">Used by {{ r.used_by|join(", ") }}</span></div><a class="button" href="/ask/questions/{{ r.name }}?from=ask" aria-label="Change: {{ r.short }}">Change</a></li>{% endmacro %}
+{# where a piece comes from: your question, a note file, or the page of a brand #}
+{% macro way(f) %}{% if f.app|default(false) %}<a href="{{ f.to }}">Open it in the app</a>{% elif f.brand|default(false) %}<a href="{{ f.to }}">{{ "Open this call" if f.to.startswith("/meet") else "Open this brand" }}</a>{% if f.source|link %} · <a href="{{ f.source|link }}" target="_blank" rel="noopener noreferrer">{{ f.source }}</a>{% elif f.source %} · from {{ f.source }}{% endif %}{% if f.day %} · {{ f.day }}{% endif %}{% elif f.to %}<a href="{{ f.to }}?from=ask" aria-label="Open this question: {{ f.title }}">Open this question</a>{% else %}{{ f.file }}{% endif %}{% if f.private %} · private, stays on this Mac{% endif %}{% endmacro %}
+{% macro pieces(head, rows) %}{% if rows %}<h2>{{ head }}</h2>{% for f in rows %}<article class="card"><h3>{{ f.title }}</h3><p class="keep">{{ f.text }}</p><p class="soft">{{ way(f) }}</p></article>{% endfor %}{% endif %}{% endmacro %}
+{% block main %}
+<h1>Ask your Brain</h1>
+<p class="lead">Ask about your company or about one of your brands. Your Brain looks in your answers and notes on this Mac. When it does not know something, you tell it here. It also finds what the app knows about your brands.</p>
+{% if unread %}<section class="card" id="unread"><p class="notice warn">{{ unread.who }} wrote {% if unread.shorts %}these answers: {{ unread.shorts|join(", ") }}. Read them here.{% else %}some of these answers, and the app does not know which ones. Read all of them below.{% endif %} Change what is wrong. Until then no email gets a yes.</p>
+{% if unread.names %}<ul class="list">{% for g in learned %}{% for r in g.rows if r.name in unread.names %}{{ answer(r) }}{% endfor %}{% endfor %}</ul>{% endif %}
+<div class="acts">{{ m.act("/do/ask/read", "I read them, they are right", form_token, "main", hidden={"mark": unread.mark}) }}</div></section>{% endif %}
+<form class="row" method="get" action="/ask"><label class="grow">Your question<input name="q" value="{{ q }}" maxlength="300" placeholder="For example: Do we write the script? What do we know about Clay and Moon?" autocomplete="off"></label><button{% if best == "ask" %} class="main"{% endif %}>Ask</button></form>
+{% if problem %}<p class="notice warn">{{ problem }}</p>{% endif %}
+{% if said %}<section class="card"><h2>Short answer</h2>{% for c in said %}<div><p>{{ c.text }}</p><p class="soft">From: {% for f in c.from|default([]) %}{% if f.to %}<a href="{{ f.to }}{{ "" if f.brand|default(false) or f.app|default(false) else "?from=ask" }}">{{ f.title }}</a>{% else %}{{ f.title }} ({{ f.file }}){% endif %}{% if not loop.last %}, {% endif %}{% endfor %}</p></div>{% endfor %}</section>{% endif %}
+{% if found %}{% set own = found|rejectattr("brand", "defined")|rejectattr("app", "defined")|list %}{% set about = found|selectattr("brand", "defined")|list %}<section>
+{{ pieces("What the app itself knows", found|selectattr("app", "defined")|list) }}{% if found[0].brand|default(false) %}{{ pieces("From your brands", about) }}{{ pieces("From your answers and notes", own) }}{% else %}{{ pieces("From your answers and notes", own) }}{{ pieces("From your brands", about) }}{% endif %}
+{% if stays %}<p class="soft">This question stays on this Mac, so no AI answers it.</p>{% else %}{{ m.act("/do/answer", "Write a short answer with AI", form_token, hidden={"q": q}) }}<p class="soft">This sends your question and what stands above to the AI that you connected. What is private stays here, and so does each piece that names somebody from your do-not-contact list.</p>{% endif %}</section>{% endif %}
+{% if q or typed %}<details class="card" id="tell"{% if typed or unknown %} open{% endif %}><summary>{{ "Change your answer to this question" if old else "Your Brain does not know this yet. Teach it now." if unknown or not found else "Not the right answer? Teach it now." }}</summary>
+<form class="question" method="post" action="/do/ask/answer"><input type="hidden" name="form_token" value="{{ form_token }}"><input type="hidden" name="was" value="{{ was }}">
+<label for="question">The question</label><input id="question" name="question" value="{{ typed.question|default(q) }}" autocomplete="off">
+<label for="answer">Your answer</label><textarea id="answer" name="answer" rows="4">
+{{ typed.answer|default(old) }}</textarea>
+<p class="soft">The Writer, Meet and this page use your answer. An AI that you connected may read it, so leave prices out.</p>
+<label class="tick"><input type="checkbox" name="private" value="1"{% if typed.private|default(false) %} checked{% endif %}> Only for me, never show it to an AI</label>
+<div class="acts"><button{% if best == "save" %} class="main"{% endif %}>Save the answer</button></div></form></details>{% endif %}
+{% if old %}{% set mine = kept.form|default("") == "/do/ask/ways" %}<details class="card" id="ways"{% if mine %} open{% endif %}><summary>Other ways to ask this{% if ways %}: {{ ways|length }}{% endif %}</summary>
+<form method="post" action="/do/ask/ways"><input type="hidden" name="form_token" value="{{ form_token }}"><input type="hidden" name="question" value="{{ q }}">
+{{ m.box("ways", "One on each line", kept.ways if mine else ways|join("\n"), hint="In a call the assistant says your answer only when somebody asks exactly your question. With these lines it knows more ways to ask it, also in Hindi. Your answer must fit each one.", rows=6, example="Who writes the script?") }}
+<div class="acts"><button name="go" value="save">Save these ways to ask</button><button name="go" value="suggest" class="quiet">Suggest some with AI</button></div>
+<p class="soft">Suggest some sends this question and your answer to the AI that you connected. Nothing counts before you save it.</p></form></details>{% endif %}
+{% if ideas %}<section class="card" id="ideas"><h2>Found in your text</h2><p>An AI wrote these answers from the text that you pasted. Read each one. Nothing is used before you save it.</p>
+{% for x in ideas %}{% set again = kept.idea|default(0) == x.id %}<form class="option" method="post" action="/do/ask/ideas"><input type="hidden" name="form_token" value="{{ form_token }}"><input type="hidden" name="item" value="{{ x.id }}"><input type="hidden" name="was" value="{{ x.was }}">
+{{ m.box("text", x.ask, kept.words if again else x.text, rows=2) }}<p class="soft">Your text says: "{{ x.quote }}"</p>
+{% if x.old %}<p class="notice warn">Your answer now: "{{ x.old }}". Save puts the new words in its place.</p>{% endif %}
+<div class="acts"><button name="go" value="save">{{ "Save it as one more line" if x.adds else "Save it in place of my answer" if x.old else "Save it" }}</button><button name="go" value="no" class="quiet">No</button></div></form>{% endfor %}
+<div class="acts">{{ m.act("/do/ask/ideas", "No to all of them", form_token, "quiet", ask="Put all of these away? Nothing is saved then.", hidden={"item": 0, "go": "no"}) }}</div></section>{% endif %}
+<section class="card" id="knows"><h2>What your Brain knows</h2>
+<div class="progress"><p id="how-far">{{ state.done }} of {{ state.total }} questions answered</p>
+<progress aria-labelledby="how-far" max="{{ state.total }}" value="{{ state.done }}">{{ state.done }} of {{ state.total }}</progress></div>
+{% if state.next %}<p class="soft">Your Brain asks one question at a time about your company. You can stop at any time.</p>
+<div class="acts"><a class="button{{ " main" if best == "next" }}" href="/ask/questions/{{ state.next }}">{{ "Answer the next question" if state.done else "Answer the first question" }}</a></div>
+{% else %}<p>You answered every question. You can change each answer below.</p>{% endif %}
+<p class="soft">It has read {{ read.notes }} note{{ "" if read.notes == 1 else "s" }} from your notes folder, and it knows {{ read.brands }} brand{{ "" if read.brands == 1 else "s" }}. It looks again at each question.</p>
+{% if read.left %}<details id="left-out"><summary>Notes that it could not use: {{ read.left|length }}</summary><ul class="why">{% for name, why in read.left %}<li><span class="keep">{{ name }}</span>. {{ why }}</li>{% endfor %}</ul></details>{% endif %}
+<details id="answers"{% if unread and not unread.names %} open{% endif %}><summary>See and change your answers</summary>
+{% for g in learned %}<h3 class="group">{{ g.name }}</h3>
+<ul class="list">{% for r in g.rows %}{{ answer(r) }}{% endfor %}</ul>
+{% endfor %}</details>
+{% if state.missing %}<details id="missing"><summary>See what is still missing</summary>
+<ul class="list">{% for r in state.missing %}<li><div class="grow"><strong>{{ r.short }}</strong>{% if r.needed %} <span class="tag warn">Needed</span>{% endif %}<br><span class="soft">{{ r.why }}</span></div><a class="button" href="/ask/questions/{{ r.name }}?from=ask" aria-label="Answer: {{ r.short }}">Answer</a></li>{% endfor %}</ul></details>{% endif %}
+<details id="try"{% if sample %} open{% endif %}><summary>Try it: see one line from your answers</summary>
+<div class="inside"><p class="soft">Your Brain makes one line for Clay &amp; Moon, an invented shop.</p>
+{% if sample %}<div class="option"><p><strong>SAMPLE. Nothing is sent and nothing is saved.</strong></p>
+{% if sample.text %}<blockquote class="keep">{{ sample.text }}</blockquote>
+{% for r in sample.checks|selectattr("hard")|rejectattr("ok") %}<p class="notice bad">This line needs a change. {{ r.why }}</p>{% endfor %}
+{% else %}<p class="notice warn">There is no line yet. First say <a href="/ask/questions/sells?from=ask">what you sell</a> or <a href="/ask/questions/offer?from=ask">what you offer</a>.</p>{% endif %}</div>{% endif %}
+<form method="get" action="/ask#try"><input type="hidden" name="try" value="1"><button>{{ "Try it again" if sample else "Try it" }}</button></form></div></details>
+{% set text = kept if kept.form|default("") == "/do/ask/paste" else {} %}<details id="paste"{% if text %} open{% endif %}><summary>Paste a text about your company</summary>
+{% if paste_to %}<form method="post" action="/do/ask/paste"><input type="hidden" name="form_token" value="{{ form_token }}">
+{{ m.box("text", "Like the page About us of your website", text.text|default(""), hint="An AI looks for answers in it. You read each one before it is saved. At most " ~ "{:,}".format(most_paste) ~ " letters.", rows=8) }}
+<p class="soft">This sends the text to {{ paste_to }}. Email addresses, phone numbers and each sentence with a name from your do-not-contact list or a number of your price range stay on this Mac. The text is not kept.</p>
+<div class="acts"><button>Find answers in it with AI</button></div></form>
+{% else %}<p class="soft">This needs an AI. Pick one on <a href="/connect">Connect your brain</a>, or answer the questions yourself.</p>{% endif %}</details>
+<details id="note"{% if note %} open{% endif %}><summary>Add a note</summary>
+<form method="post" action="/do/note"><input type="hidden" name="form_token" value="{{ form_token }}">{{ m.box("title", "Name of the note", note.title|default("")) }}{{ m.box("text", "What it should know", note.text|default(""), rows=6) }}
+<label class="tick"><input type="checkbox" name="private" value="1"{% if note.private|default(false) %} checked{% endif %}> Private: never send this note to an AI service</label>
+<p class="soft">Notes are plain files in <span class="keep">{{ folder }}</span>.</p><div class="acts"><button>Save the note</button></div></form></details>
+</section>
+{% endblock %}

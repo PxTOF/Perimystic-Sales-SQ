@@ -1,0 +1,30 @@
+{% extends "first.html" %}
+{% block main %}
+{% if accepted %}
+<h1>Terms and Conditions</h1>
+<p class="lead">You accepted version {{ accepted.version }} on {{ terms_date }}, at {{ accepted.at[11:16] }}.</p>
+<div class="acts noprint"><a class="button" href="/setup">Back</a><button type="button" data-print="1">Print or save</button></div>
+<div class="terms card">
+{% include "_terms_text.html" %}
+</div>
+{% else %}
+<h1>Before you start</h1>
+<form id="start" class="accept" method="post" action="/do/terms" novalidate><input type="hidden" name="form_token" value="{{ form_token }}">
+<div class="ticks">{# it always starts empty #}
+<input type="checkbox" id="terms" name="accept" value="yes" autocomplete="off" aria-describedby="share-note terms-error">
+<div><p><label for="terms">I accept the</label> <button type="button" class="link" id="terms-open">Terms and Conditions</button></p>
+<small id="share-note">This shares your usage and data with Perimystic.</small></div>
+</div>
+<p class="error" id="terms-error" role="alert" hidden>{{ tick }}</p>
+<div class="acts"><button type="submit" class="main">Continue</button></div>
+</form>
+<dialog id="terms-window" class="terms" aria-labelledby="terms-title">
+<div class="bar"><strong id="terms-title">Terms and Conditions</strong><button type="button" class="link" id="terms-close">Close</button></div>
+<div class="pages" id="pages" tabindex="-1">
+{% include "_terms_text.html" %}
+</div>
+<div class="bar"><button type="button" id="terms-done">Done</button></div>
+</dialog>
+{% endif %}
+<script src="/look/terms.js?v={{ version }}" defer></script>
+{% endblock %}

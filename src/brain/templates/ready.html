@@ -1,0 +1,29 @@
+{% extends "first.html" %}{% import "_macros.html" as m %}
+{% block main %}
+<p class="which"><strong>Start finding clients</strong> <span>Step 3 of 3</span></p>
+{% if missing %}<h1>Almost there.</h1><p class="lead">The Brain still needs: {{ missing|join(", ") }}. Then it can write.</p>
+<div class="acts"><a class="button main" href="/setup#company">Add what is missing</a></div>
+{% elif change %}<h1>Almost there.</h1><p class="notice bad">{{ change }}</p><p class="lead">Your first emails could not get a yes like this. Change one answer first.</p>
+<div class="acts"><a class="button main" href="#told">Look at my answers</a></div>
+{% else %}<h1>Your Brain is set for {{ me.brand_name }}</h1>
+<p class="lead">The app searches the internet for companies like the ones you want. It reads their websites, helps you see who fits, and writes the first email. Nothing is sent without your yes.</p>
+<div class="start">{{ m.act("/do/find", "Start finding clients", form_token, "main") }}</div>{% endif %}
+<div class="acts"><a class="button quiet" href="/">Go to Home</a><a class="button quiet" href="/setup">Open Settings</a></div>
+<h2 class="later">If you want to look first</h2>
+{% for a in team %}{% for address in a.test %}<div class="acts"><span class="soft">Does your Gmail work? The test sends one small email from {{ address }} to itself.</span>{{ m.act("/do/account/test", "Test " ~ address, form_token, ask="Send one small test email from " ~ address ~ " to itself?", hidden={"address": address}) }}</div>{% endfor %}{% endfor %}
+<section class="card" id="sample" data-fold><details{% if sample %} open{% endif %}><summary><h2>See how it writes</h2></summary>
+<div class="inside"><p class="soft">The Writer makes one sample email to an invented brand. It goes to nobody and is not saved.</p>
+{% if sample %}<p><strong>{{ sample.subject }}</strong></p><pre class="letter">{{ sample.body }}</pre><p class="soft">Written by {{ sample.made_by }}</p>
+{% set bad = sample.checks|selectattr("hard")|rejectattr("ok")|list %}
+{% if bad %}<p class="notice bad">This email could not get a yes. {{ bad[0].why }}</p>{% endif %}
+<details{% if bad %} open{% endif %}><summary>What the checks say</summary>{{ m.checks(sample.checks) }}</details>{% endif %}
+{% if not missing %}<div class="acts">{{ m.act("/do/sample", "Make another one" if sample else "Write a sample email", form_token) }}</div>{% endif %}
+{% if sample %}<p class="soft">{% if sample.made_by == "simple text" %}No AI wrote this one, so your voice is not in it. The Writer uses your voice only with an AI that works. Without one, change your offer below and make another one.{% else %}Does it not sound like you? Change your voice or offer below, and make another one.{% endif %}</p>{% endif %}</div></details></section>
+<section class="card" id="team" data-fold><details><summary><h2>Your helpers, and what each one can do right now</h2></summary>
+<div class="agents">{% for a in team %}<div class="agent"><h3>{{ a.name }}</h3><p class="soft">{{ a.does }}</p><p><span class="tag {{ a.look }}">{{ a.tag }}</span></p><p class="small">{{ a.say }}</p></div>{% endfor %}</div></details></section>
+<section class="card" id="told" data-fold><details{% if change %} open{% endif %}><summary><h2>What you told me</h2></summary>
+<ul class="list">{% for a in answers %}<li><div class="grow"><span class="soft">{{ a.short }}</span><br><span class="keep">{{ a.text or "Nothing yet" }}</span></div><a class="button" href="{{ a.to }}" aria-label="Change: {{ a.short }}">Change</a></li>{% endfor %}</ul></details></section>
+<section class="card" id="knows" data-fold><details><summary><h2>What your Brain knows</h2></summary><div class="inside"><p>{{ taught.done }} of {{ taught.total }} questions answered</p>
+<p class="soft">Your answers from the first questions are already in there. {% if taught.next %}The more it knows, the better it can help you before a call and with an answer. Next: {{ taught.missing[0].short }}.{% else %}You can change every answer at any time.{% endif %}</p>
+<div class="acts"><a class="button" href="{{ "/ask/questions/" ~ taught.next if taught.next else "/ask#knows" }}">{{ "Answer the next question" if taught.next else "See what it knows" }}</a>{% if taught.next %}<a class="button quiet" href="/ask#knows">All questions</a>{% endif %}</div></div></details></section>
+{% endblock %}

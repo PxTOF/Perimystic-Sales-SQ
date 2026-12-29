@@ -1,0 +1,11 @@
+{% extends "base.html" %}{% import "_messages.html" as t %}{% import "_macros.html" as m %}
+{% block main %}
+<h1>Messages</h1>
+<p class="lead">Short messages for Instagram and LinkedIn. Read each one and say yes. Then copy it, send it yourself, and press I sent it myself.</p>
+<p class="soft">A yes counts only for the exact words on the page.</p>
+<nav class="tabs" aria-label="Filter">{% for k, label in shows.items() %}<a href="/writer?show={{ k }}">{{ label }} <span>{{ counts[k] }}</span></a>{% endfor %}<a href="/writer?show=messages" aria-current="true">Instagram and LinkedIn <span>{{ counts.messages }}</span></a></nav>
+{{ t.promise() }}
+{% if stopped %}<div class="notice warn"><p>You stopped all messages. Nothing is written, and nothing can be copied.</p><div class="acts">{{ m.act("/do/messages/stop", "Open messages again", form_token, hidden={"on": "no"}) }}</div></div>{% elif counts.messages %}<div class="acts">{{ m.act("/do/messages/stop", "Stop messages", form_token, "quiet", hidden={"on": "yes"}) }}</div>{% endif %}
+{% for key, label, rows in groups %}{% if rows or key == "ready" %}<section><h2>{{ label }} <span class="soft">{{ rows|length }}</span></h2>{% for x in rows %}{{ t.message(x, form_token, kept, me.rules) }}{% else %}<div class="empty"><strong>No message waits.</strong>{% if can and not missing %}<span>Pick a brand below and let the Writer start.</span>{% elif not missing %}<span>The Writer needs a brand that you marked as a good fit.</span><a class="button" href="/scout">Open Brands</a>{% endif %}</div>{% endfor %}</section>{% endif %}{% endfor %}
+{% if can and not missing %}<section><h2>Brands that can get a message</h2><ul class="list">{% for b in can %}<li><div class="grow"><a href="/brands/{{ b.id }}">{{ b.name }}</a>{% for p in b.places if p.waits and not p.taken %}<br><span class="soft">{{ p.label }}. Waiting: {{ p.waits|join(" ") }}</span>{% endfor %}</div>{% for p in b.places if not p.waits and not p.taken %}{{ m.act("/do/brands/" ~ b.id ~ "/message", "Write for " ~ p.label, form_token, hidden={"channel": p.key}, say="Write a message for " ~ p.label ~ " to " ~ b.name) }}{% endfor %}</li>{% endfor %}</ul></section>{% endif %}
+{% endblock %}

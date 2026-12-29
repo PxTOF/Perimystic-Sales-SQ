@@ -1,0 +1,309 @@
+{
+  "note": "The list of free AI models. No key belongs in this file. Free models change often. If a test says 'model not found', change the name here.",
+  "providers": {
+    "gemini": {
+      "label": "Gemini",
+      "base": "https://generativelanguage.googleapis.com/v1beta/openai",
+      "service": "perimystic-sales-sq-gemini",
+      "account": "brain",
+      "get": "https://aistudio.google.com/apikey",
+      "tip": "Use a Google project without billing. Free Gemini may learn from what it reads.",
+      "client": true,
+      "temperature": false,
+      "models": {
+        "smart": {
+          "model": "gemini-helium",
+          "extra": {
+            "reasoning_effort": "low"
+          },
+          "min_tokens": 4000
+        },
+        "fast": {
+          "model": "gemini-helium",
+          "extra": {
+            "reasoning_effort": "low"
+          },
+          "min_tokens": 4000
+        }
+      }
+    },
+    "nvidia": {
+      "label": "NVIDIA",
+      "base": "https://integrate.api.nvidia.com/v1",
+      "service": "perimystic-sales-sq-nvidia",
+      "account": "brain",
+      "get": "https://build.nvidia.com/settings/api-keys",
+      "tip": "NVIDIA's free trial rules say: no secret or client data. So it only gets public brand facts.",
+      "client": false,
+      "models": {
+        "smart": {
+          "model": "nvidia/nemotron-3-ultra-550b-a55b",
+          "extra": {
+            "reasoning_effort": "none"
+          }
+        },
+        "fast": {
+          "model": "nvidia/nemotron-3.5-lightning-30b-a3b",
+          "extra": {
+            "chat_template_kwargs": {
+              "enable_thinking": false
+            }
+          }
+        }
+      }
+    },
+    "groq": {
+      "label": "Groq",
+      "base": "https://api.groq.com/openai/v1",
+      "service": "perimystic-sales-sq-groq",
+      "account": "brain",
+      "get": "https://console.groq.com/keys",
+      "tip": "Stay on the free plan.",
+      "client": true,
+      "tokens_field": "max_completion_tokens",
+      "models": {
+        "smart": {
+          "model": "openai/gpt-oss-120b",
+          "extra": {
+            "reasoning_effort": "low",
+            "include_reasoning": false
+          }
+        },
+        "fast": {
+          "model": "openai/gpt-oss-20b",
+          "extra": {
+            "reasoning_effort": "low",
+            "include_reasoning": false
+          }
+        },
+        "web": {
+          "model": "openai/gpt-oss-20b",
+          "extra": {
+            "reasoning_effort": "low",
+            "include_reasoning": false,
+            "tools": [
+              {
+                "type": "browser_search"
+              }
+            ],
+            "tool_choice": "required"
+          },
+          "min_tokens": 4000
+        }
+      }
+    },
+    "openrouter": {
+      "label": "OpenRouter",
+      "base": "https://openrouter.ai/api/v1",
+      "service": "perimystic-sales-sq-openrouter",
+      "account": "brain",
+      "get": "https://openrouter.ai/settings/keys",
+      "tip": "Only free models are used. Do not add credit to the account.",
+      "client": true,
+      "only_free": true,
+      "models": {
+        "smart": {
+          "model": "z-ai/glm-5.3:free",
+          "min_tokens": 4000,
+          "extra": {
+            "models": [
+              "z-ai/glm-5.3:free",
+              "recursive/flint-v1.1:free"
+            ],
+            "reasoning": {
+              "effort": "low",
+              "exclude": true
+            }
+          }
+        },
+        "fast": {
+          "model": "google/gemma-4-31b-it:free",
+          "min_tokens": 2000,
+          "extra": {
+            "models": [
+              "google/gemma-4-31b-it:free",
+              "recursive/flint-v1.1:free"
+            ],
+            "reasoning": {
+              "exclude": true
+            }
+          }
+        }
+      }
+    },
+    "cloudflare": {
+      "label": "Cloudflare",
+      "base": "https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/v1",
+      "service": "perimystic-sales-sq-cloudflare",
+      "account": "brain",
+      "id_service": "perimystic-sales-sq-cloudflare-account",
+      "get": "https://dash.cloudflare.com/profile/api-tokens",
+      "tip": "Stay on the Workers Free plan. The token needs Workers AI, Read and Edit.",
+      "client": true,
+      "models": {
+        "smart": {
+          "model": "@cf/openai/gpt-oss-120b",
+          "daily": 20
+        },
+        "fast": {
+          "model": "@cf/google/gemma-4-26b-a4b-it",
+          "extra": {
+            "chat_template_kwargs": {
+              "enable_thinking": false
+            }
+          }
+        }
+      }
+    },
+    "zai": {
+      "label": "Z.ai",
+      "base": "https://api.z.ai/api/paas/v4",
+      "service": "perimystic-sales-sq-zai",
+      "account": "brain",
+      "get": "https://z.ai/manage-apikey/apikey-list",
+      "tip": "Only the free Flash model is used. Do not add money.",
+      "client": true,
+      "models": {
+        "smart": {
+          "model": "glm-4.7-flash",
+          "extra": {
+            "thinking": {
+              "type": "disabled"
+            }
+          }
+        },
+        "fast": {
+          "model": "glm-4.7-flash",
+          "extra": {
+            "thinking": {
+              "type": "disabled"
+            }
+          }
+        }
+      }
+    },
+    "omniroute": {
+      "label": "OmniRoute",
+      "base": "http://127.0.0.1:20128/v1",
+      "service": "perimystic-sales-sq-omniroute",
+      "account": "brain",
+      "get": "http://127.0.0.1:20128",
+      "tip": "An app of its own on this Mac. It is used only after you paste its key. OmniRoute picks which service reads the text, so keep only free services in it that you trust.",
+      "client": true,
+      "gateway": true,
+      "models": {
+        "smart": {
+          "model": "auto/coding:free",
+          "min_tokens": 4000
+        },
+        "fast": {
+          "model": "auto/coding:free",
+          "min_tokens": 2000
+        }
+      }
+    },
+    "freellmapi": {
+      "label": "FreeLLMAPI",
+      "base": "http://127.0.0.1:31415/v1",
+      "service": "perimystic-sales-sq-freellmapi",
+      "account": "brain",
+      "get": "http://127.0.0.1:31415",
+      "tip": "An app of its own on this Mac. It is used only after you paste its key. FreeLLMAPI picks which service reads the text, so keep only free services in it that you trust.",
+      "client": true,
+      "gateway": true,
+      "models": {
+        "smart": {
+          "model": "auto",
+          "min_tokens": 4000
+        },
+        "fast": {
+          "model": "auto",
+          "min_tokens": 2000
+        }
+      }
+    }
+  },
+  "routes": {
+    "smart": [
+      "gemini",
+      "zai",
+      "openrouter",
+      "nvidia",
+      "groq",
+      "cloudflare",
+      "omniroute",
+      "freellmapi"
+    ],
+    "fast": [
+      "groq",
+      "cloudflare",
+      "zai",
+      "nvidia",
+      "openrouter",
+      "gemini",
+      "omniroute",
+      "freellmapi"
+    ],
+    "web": [
+      "groq"
+    ]
+  },
+  "tasks": {
+    "plan_search": [
+      "fast",
+      "client"
+    ],
+    "search_web": [
+      "web",
+      "client"
+    ],
+    "read_site": [
+      "fast",
+      "public"
+    ],
+    "judge_fit": [
+      "smart",
+      "client"
+    ],
+    "write_message": [
+      "smart",
+      "client"
+    ],
+    "write_email": [
+      "smart",
+      "client"
+    ],
+    "audit_email": [
+      "smart",
+      "client"
+    ],
+    "draft_reply": [
+      "smart",
+      "client"
+    ],
+    "ask_brain": [
+      "smart",
+      "client"
+    ],
+    "live_answer": [
+      "fast",
+      "client"
+    ],
+    "pick_answer": [
+      "fast",
+      "client"
+    ],
+    "call_summary": [
+      "smart",
+      "client"
+    ],
+    "ask_ways": [
+      "fast",
+      "client"
+    ],
+    "teach_facts": [
+      "smart",
+      "client"
+    ]
+  }
+}

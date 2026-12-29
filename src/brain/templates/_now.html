@@ -1,0 +1,2 @@
+<div id="home-now" role="status" data-mark="{{ now.mark }}" data-checks="{{ now.checks }}">{% for x in now.trouble %}<p class="notice bad">{{ x }}</p>{% endfor %}
+{% for x in now.lines %}<p class="now-line{{ " works" if not x.startswith("Nothing is running.") }}">{{ x }}</p>{% endfor %}</div>

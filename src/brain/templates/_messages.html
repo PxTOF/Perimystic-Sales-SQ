@@ -1,0 +1,34 @@
+{% import "_macros.html" as m %}
+{% macro promise() %}
+<p class="notice">The app never opens Instagram or LinkedIn and never sends a message. You copy the text, find the person and send it yourself.</p>
+{% endmacro %}
+
+{% macro message(t, form_token, kept, rules=()) %}
+<article class="card mail" id="message-{{ t.id }}">
+  <header><div><h3><a href="/brands/{{ t.brand_id }}">{{ t.brand }}</a></h3><p class="soft">{{ t.channel_name }}{% if t.to_name %} to {{ "@" if t.channel == "instagram" }}{{ t.to_name }}{% endif %} · {{ t.words }} words, {{ t.letters }} letters · written by {{ t.made_by }}</p></div>
+  {% if t.status == "sent" %}<span class="tag ok">Sent by you {{ t.sent_at|when }}</span>{% elif t.stop %}<span class="tag bad">{{ "Stopped now" if t.status == "approved" else "Not ready" }}</span>{% elif t.status == "approved" %}<span class="tag ok">Your yes, {{ t.approved_at|when }}</span>{% elif t.status == "ready" %}<span class="tag warn">Waits for you</span>{% else %}<span class="tag">{{ {"rejected": "You said no", "blocked": "Stopped"}[t.status] }}</span>{% endif %}</header>
+  {% if t.stop %}<p class="notice bad">{{ t.stop }}</p>{% endif %}
+  {% if t.rest %}<p class="notice warn">{{ t.rest }}</p>{% if t.soon %}<div class="acts">{{ m.act("/do/brands/" ~ t.brand_id ~ "/soon", "Go on now", form_token, "quiet", hidden={"channel": t.channel}) }}</div>{% endif %}{% endif %}
+  {% if t.size %}<p class="notice warn">{{ t.size }}</p>{% endif %}
+  {% if t.why %}<p class="soft">{{ t.why }}</p>{% endif %}
+  {% if t.body %}<pre class="letter" id="message-body-{{ t.id }}">{{ t.body }}</pre>{% else %}<p class="soft">The words were deleted. Only the day stays, so nobody gets a second message.</p>{% endif %}
+  {% if t.status in ("ready", "approved") %}
+  <details{% if t.stop %} open{% endif %}><summary>Checks</summary>{{ m.checks(t.checks) }}{% if rules %}<p class="soft">Your own rules were not checked here. Check them yourself.</p>{% endif %}</details>
+  {% endif %}
+  {% if t.ai %}<div class="soft">An AI read this too ({{ t.ai.model }}). {% if t.ai.points %}It may be wrong, but look at these points:<ul class="why">{% for x in t.ai.points %}<li>{{ x }}</li>{% endfor %}</ul>{% else %}It found nothing.{% endif %}</div>{% endif %}
+  {% if t.status == "ready" %}
+  <details{% if kept.message|default(0) == t.id %} open{% endif %}><summary>Change the words</summary>
+  <form method="post" action="/do/messages/{{ t.id }}/edit"><input type="hidden" name="form_token" value="{{ form_token }}">
+    {{ m.box("body", "Message", kept.words if kept.message|default(0) == t.id else t.body, rows=6) }}
+    <div class="acts"><button>Save the new words</button></div></form></details>
+  {% endif %}
+  {% if t.maybe %}<p class="notice warn">You said yes to this message before it was stopped. The app does not know if you sent it.</p>{% endif %}
+  <div class="acts">
+  {% if t.maybe and t.body %}{{ m.act("/do/messages/" ~ t.id ~ "/sent", "I sent it myself", form_token, ask="Did you send this message yourself?", hidden={"mark": t.mark}) }}{% endif %}
+  {% if t.status == "ready" %}{% if not t.stop %}{{ m.act("/do/messages/" ~ t.id ~ "/yes", "Yes, this exact text", form_token, "main", hidden={"mark": t.mark}) }}{% endif %}{{ m.act("/do/messages/" ~ t.id ~ "/move", "No, do not use it", form_token, "quiet", hidden={"to": "rejected"}) }}
+  {% elif t.status == "approved" %}{% if t.may_copy %}<button type="button" class="main" data-copy="message-body-{{ t.id }}">Copy the message</button>{% endif %}
+  {{ m.act("/do/messages/" ~ t.id ~ "/sent", "I sent it myself", form_token, ask="Did you send this message yourself?", hidden={"mark": t.mark}) }}{{ m.act("/do/messages/" ~ t.id ~ "/move", "Take back my yes", form_token, hidden={"to": "ready"}) }}
+  {% elif t.status == "rejected" %}{{ m.act("/do/messages/" ~ t.id ~ "/move", "Bring it back", form_token, hidden={"to": "ready"}) }}{% endif %}
+  </div>
+</article>
+{% endmacro %}

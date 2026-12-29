@@ -1,0 +1,4 @@
+brand,website,instagram,category,city,contact_name,contact_role,contact_email,notes
+Clay & Moon,https://claymoon.example.com,@claymoon.example,Clay lamps,Sampletown,Mira Sample,Founder,mira@claymoon.example.com,Invented brand. Delete this line and write your own.
+Fern Kettle,https://fernkettle.example.com,,Tea,Sampletown,Omar Example,Owner,omar@fernkettle.example.com,"Invented brand. Words with a comma, like these, need quote marks."
+Paper Fox,https://paperfox.example.com,,Notebooks,,,,,Only the brand name is needed. All other fields can stay empty.

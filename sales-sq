@@ -1,0 +1,285 @@
+#!/bin/bash
+# Starts and stops Perimystic Sales SQ. Run ./sales-sq help to see all commands.
+set -euo pipefail
+
+unset CDPATH
+DATA="${BRAIN_HOME:-$HOME/Perimystic-Sales-SQ-Data}"
+case "$DATA" in /*) ;; *) DATA="$PWD/$DATA" ;; esac
+FROM="$PWD"  # a file name that you type counts from here
+cd "$(dirname "${BASH_SOURCE[0]}")"
+ROOT="$(pwd -P)"
+PY="$ROOT/.venv/bin/python"
+APP="$ROOT/Perimystic Sales SQ.app"
+INSIDE="Contents/MacOS/PerimysticSalesSQ"
+PIDFILE="$DATA/app.pid"  # two lines: the process and its port
+WINDOWFILE="$DATA/window.pid"  # the process of the open app window, written by the app
+LOG="$DATA/logs/app.log"
+
+help() {
+  echo "Perimystic Sales SQ
+
+  ./sales-sq start    open the app in its own window
+  ./sales-sq stop     close the app and stop its Sender
+  ./sales-sq status   show what is running
+  ./sales-sq daily    do the daily work once, while the app is closed. The helper from Settings uses it
+  ./sales-sq restore  put a backup back. Write the name of the zip file behind it
+  ./sales-sq doctor   see if everything is all right. It names no address and no company
+  ./sales-sq agent    the commands for Claude, Muse and other AI agents
+  ./sales-sq mcp      the same commands as an MCP server
+  ./sales-sq test     run the tests of the app
+  ./sales-sq meet-setup    get the parts of the call assistant. With --check it only looks if they are there
+  ./sales-sq test-calls    run the tests of the call assistant. With --whole the app makes whole calls with a pretend page
+  ./sales-sq help     show this text"
+}
+
+ours() {  # is process $1 our own program $2? A number alone is not enough, the Mac uses numbers again
+  case "$(ps -ww -p "$1" -o command= 2>/dev/null || true)" in "$PY -m $2"*) return 0 ;; *) return 1 ;; esac
+}
+app_pid() {
+  local pid=""
+  if [ -f "$PIDFILE" ]; then pid="$(sed -n 1p "$PIDFILE")"; fi
+  case "$pid" in "" | *[!0-9]*) return 0 ;; esac
+  if ours "$pid" brain.app; then echo "$pid"; fi
+}
+is_window() {
+  case "$(ps -ww -p "$1" -o command= 2>/dev/null || true)" in *"/Perimystic Sales SQ.app/$INSIDE"*) return 0 ;; *) return 1 ;; esac
+}
+window_pid() {
+  local pid=""
+  if [ -f "$WINDOWFILE" ]; then pid="$(sed -n 1p "$WINDOWFILE")"; fi
+  case "$pid" in "" | *[!0-9]*) return 0 ;; esac
+  if is_window "$pid"; then echo "$pid"; fi
+}
+sender_pid() {  # the Sender holds this file open as long as it works
+  local pid
+  [ -f "$DATA/sender.lock" ] || return 0
+  for pid in $(/usr/sbin/lsof -t -w "$DATA/sender.lock" 2>/dev/null || true); do
+    if ours "$pid" brain.sender; then echo "$pid"; return 0; fi
+  done
+}
+daily_pid() {  # the helper holds this file open during a daily round
+  local pid
+  [ -f "$DATA/daily.lock" ] || return 0
+  for pid in $(/usr/sbin/lsof -t -w "$DATA/daily.lock" 2>/dev/null || true); do
+    if ours "$pid" brain.daily; then echo "$pid"; return 0; fi
+  done
+}
+healthy() {
+  local said
+  said="$(curl -fsS -m 3 --noproxy '*' "$URL/health" 2>/dev/null || true)"
+  case "$said" in *'"app":"perimystic-sales-sq"'*) return 0 ;; *) return 1 ;; esac
+}
+end() {  # asks process $1 (program $2) to stop, and makes it stop after 15 seconds
+  local n=0
+  kill "$1" 2>/dev/null || true
+  while ours "$1" "$2"; do
+    n=$((n + 1))
+    if [ "$n" -gt 75 ]; then kill -9 "$1" 2>/dev/null || true; return 0; fi
+    sleep 0.2
+  done
+}
+installed() {
+  "$PY" -c "" 2>/dev/null || { echo "The app is not installed in this folder yet. Double-click Install.command first."; exit 1; }
+}
+port_is_free() {
+  if healthy; then echo "Another copy of Perimystic Sales SQ already runs on port $PORT. Stop that copy first."; return 1; fi
+  if nc -z -w 2 127.0.0.1 "$PORT" >/dev/null 2>&1; then
+    echo "Another program uses port $PORT. Close it, or start with another port: BRAIN_PORT=8800 ./sales-sq start"
+    return 1
+  fi
+}
+
+PORT="${BRAIN_PORT:-}"
+if [ -z "$PORT" ] && [ -n "$(app_pid)" ]; then PORT="$(sed -n 2p "$PIDFILE")"; fi
+PORT="${PORT:-8791}"
+case "$PORT" in *[!0-9]* | ??????*) echo "BRAIN_PORT must be a number, like 8791."; exit 1 ;; esac
+URL="http://127.0.0.1:$PORT"
+
+start() {
+  installed
+  local pid
+  pid="$(app_pid)"
+  if [ -n "$pid" ] && [ "$(sed -n 2p "$PIDFILE")" != "$PORT" ]; then
+    echo "The app already runs on port $(sed -n 2p "$PIDFILE"). Run ./sales-sq stop first."
+    exit 1
+  fi
+  # A running app cannot switch its sending off, so never let it look as if it did.
+  if [ "${BRAIN_NO_SEND:-}" = "1" ] && [ -n "$pid$(window_pid)$(sender_pid)" ]; then
+    echo "The app or its Sender already runs. Run ./sales-sq stop first, then start it again with sending switched off."
+    exit 1
+  fi
+  if [ -z "$pid" ]; then port_is_free || exit 1; fi
+  if [ "${BRAIN_NO_OPEN:-}" = "1" ]; then start_hidden "$pid"; else start_window; fi
+}
+
+start_window() {  # the app starts the server itself, with "sales-sq serve", and stops it when you quit
+  local n=0 name
+  if [ ! -x "$APP/$INSIDE" ]; then
+    echo "Building the Mac app. This takes about a minute."
+    /bin/bash "$ROOT/macapp/build.sh" || { echo "The Mac app could not be built, so it was not opened."; exit 1; }
+  fi
+  set -- "$APP"
+  for name in BRAIN_HOME BRAIN_PORT BRAIN_NO_SEND; do
+    if [ -n "${!name:-}" ]; then
+      case "$name" in BRAIN_HOME) set -- --env "$name=$DATA" "$@" ;; *) set -- --env "$name=${!name}" "$@" ;; esac
+    fi
+  done
+  if [ -z "$(window_pid)" ]; then set -- -n "$@"; fi
+  open "$@" || { echo "The Mac could not open the app. Double-click Install.command to build it again."; exit 1; }
+  until healthy; do
+    n=$((n + 1))
+    if [ "$n" -gt 90 ]; then echo "The app did not get ready. Its window tells you why."; exit 1; fi
+    sleep 0.5
+  done
+  echo "Perimystic Sales SQ is open in its own window."
+}
+
+start_hidden() {  # for tests: the server alone, with no window
+  local pid="$1" n=0
+  if [ -z "$pid" ]; then
+    umask 077
+    mkdir -p "$DATA/logs"
+    rm -f "$DATA/stopped"
+    # A session of its own, so the app stays when this window is closed.
+    BRAIN_HOME="$DATA" BRAIN_PORT="$PORT" PYTHONPATH="$ROOT/src" PYTHONDONTWRITEBYTECODE=1 \
+      "$PY" -c 'import os, sys; os.setsid(); os.execv(sys.argv[1], sys.argv[1:])' "$PY" -m brain.app >>"$LOG" 2>&1 </dev/null &
+    pid=$!
+    printf '%s\n%s\n' "$pid" "$PORT" > "$PIDFILE"
+    echo "Starting."
+  fi
+  until healthy; do
+    n=$((n + 1))
+    if ! kill -0 "$pid" 2>/dev/null; then
+      rm -f "$PIDFILE"
+      echo "The app did not start. The reason is in this file: $LOG"
+      exit 1
+    fi
+    if [ "$n" -gt 120 ]; then echo "The app is very slow to start. Wait a minute, then try again."; exit 1; fi
+    sleep 0.5
+  done
+  echo "Perimystic Sales SQ is running at $URL, without a window."
+}
+
+serve() {  # used by the Mac app: the server in this same process
+  installed
+  if [ -n "$(app_pid)" ]; then echo "The app already runs on port $(sed -n 2p "$PIDFILE"). Run ./sales-sq stop first."; exit 1; fi
+  port_is_free || exit 1
+  umask 077
+  mkdir -p "$DATA/logs"
+  rm -f "$DATA/stopped"
+  printf '%s\n%s\n' "$$" "$PORT" > "$PIDFILE"
+  export BRAIN_HOME="$DATA" BRAIN_PORT="$PORT" PYTHONPATH="$ROOT/src" PYTHONDONTWRITEBYTECODE=1
+  exec "$PY" -m brain.app
+}
+
+stop() {
+  local pid window n=0
+  pid="$(app_pid)"
+  window="$(window_pid)"
+  if [ -n "$window" ]; then  # the window first. It also ends the server that it started
+    kill "$window" 2>/dev/null || true
+    while is_window "$window"; do
+      n=$((n + 1))
+      if [ "$n" -gt 50 ]; then kill -9 "$window" 2>/dev/null || true; break; fi
+      sleep 0.2
+    done
+    rm -f "$WINDOWFILE"
+  fi
+  if [ -n "$pid$window" ]; then
+    if [ -n "$pid" ]; then end "$pid" brain.app; fi
+    echo "The app is stopped."
+  else
+    echo "The app was not running."
+  fi
+  rm -f "$PIDFILE"
+  pid="$(sender_pid)"
+  if [ -n "$pid" ]; then
+    echo "Note: the Sender was still at work. It is stopped too. Emails that were not sent yet keep waiting."
+    end "$pid" brain.sender
+  fi
+  pid="$(daily_pid)"
+  if [ -n "$pid" ]; then
+    echo "The helper was at its daily work. It is stopped too."
+    end "$pid" brain.daily
+  fi
+  if [ -d "$DATA" ]; then : > "$DATA/stopped"; fi  # the helper does nothing more until you open the app again
+}
+
+status() {
+  if [ -n "$(app_pid)" ] && healthy; then echo "App: running at $URL"; else echo "App: not running"; fi
+  if [ -n "$(sender_pid)" ]; then echo "Sender: working"; else echo "Sender: not working"; fi
+  if [ -n "$(daily_pid)" ]; then echo "Helper: at its daily work"; fi
+}
+
+daily() {  # the helper of the switch in Settings. While the app is open, the app does this work itself
+  installed
+  if [ -d "$DATA" ]; then : > "$DATA/helper.seen"; fi
+  if [ -f "$DATA/stopped" ] || [ -n "$(app_pid)" ]; then exit 0; fi
+  if [ "$(stat -f %z "$DATA/logs/helper.log" 2>/dev/null || echo 0)" -gt 2000000 ]; then : > "$DATA/logs/helper.log"; fi
+  umask 077
+  export BRAIN_HOME="$DATA" PYTHONPATH="$ROOT/src" PYTHONDONTWRITEBYTECODE=1
+  exec "$PY" -m brain.daily
+}
+
+restore() {
+  installed
+  local file="${1:-}"
+  if [ $# -ne 1 ] || [ -z "$file" ]; then echo "Write the name of the zip file, like ./sales-sq restore my-backup.zip"; exit 2; fi
+  case "$file" in /*) ;; *) file="$FROM/$file" ;; esac
+  if [ -n "$(app_pid)$(window_pid)$(sender_pid)$(daily_pid)" ]; then echo "The app or its Sender still runs. Run ./sales-sq stop first."; exit 1; fi
+  if [ -d "$DATA" ]; then : > "$DATA/stopped"; fi  # so the helper does not begin in the middle
+  commands brain.backup restore "$file"
+}
+
+commands() {  # for AI agents: the program $1, and the words behind it
+  installed
+  umask 077
+  export BRAIN_HOME="$DATA" PYTHONPATH="$ROOT/src" PYTHONDONTWRITEBYTECODE=1
+  exec "$PY" -m "$@"
+}
+
+tests() {
+  [ -x "$ROOT/.tools/uv" ] || { echo "The app is not installed in this folder yet. Double-click Install.command first."; exit 1; }
+  local name tools="$ROOT/.tools"
+  for name in ${!UV_@} ${!PYTHON@} ${!BRAIN_@}; do unset "$name"; done
+  unset VIRTUAL_ENV
+  export UV_CACHE_DIR="$tools/cache" UV_PYTHON_INSTALL_DIR="$tools/python" UV_PYTHON_PREFERENCE="only-managed"
+  export UV_PROJECT_ENVIRONMENT="$ROOT/.venv" XDG_CONFIG_HOME="$tools/config" PYTHONDONTWRITEBYTECODE=1
+  exec "$tools/uv" run --frozen --group dev python -m pytest "$@"
+}
+
+meet_setup() {
+  case "$*" in "" | --check) ;; *) echo "Only ./sales-sq meet-setup or ./sales-sq meet-setup --check."; exit 2 ;; esac
+  exec /bin/bash "$ROOT/joiner/setup.sh" "$@"
+}
+
+test_calls() {  # with a pretend call page. No real call is opened and nothing is sent
+  local node="$ROOT/.tools/node/bin/node" name
+  if [ ! -x "$node" ] || [ ! -d "$ROOT/joiner/node_modules" ]; then
+    echo "The parts of the call assistant are not there yet. Run ./sales-sq meet-setup first."
+    exit 1
+  fi
+  for name in ${!BRAIN_@} ${!NODE_@}; do unset "$name"; done
+  export BRAIN_NO_SEND=1
+  cd "$ROOT/joiner"
+  if [ "${1:-}" = "--whole" ]; then shift; exec "$node" test/offline-call.mjs "$@"; fi
+  if [ $# -eq 0 ]; then set -- test/*.test.mjs; fi
+  exec "$node" --test --test-concurrency=2 "$@"
+}
+
+case "${1:-start}" in
+  start) start ;;
+  serve) serve ;;
+  stop) stop ;;
+  status) status ;;
+  daily) daily ;;
+  restore) shift; restore "$@" ;;
+  doctor) commands brain.checks ;;
+  agent) shift; commands brain.agent "$@" ;;
+  mcp) shift; commands brain.mcp "$@" ;;
+  test) shift; tests "$@" ;;
+  meet-setup) shift; meet_setup "$@" ;;
+  test-calls) shift; test_calls "$@" ;;
+  help | -h | --help) help ;;
+  *) help; exit 2 ;;
+esac

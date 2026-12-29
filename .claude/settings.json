@@ -1,0 +1,9 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(~/Perimystic-Sales-SQ-Data/**)",
+      "Edit(~/Perimystic-Sales-SQ-Data/**)",
+      "Bash(security *perimystic-sales-sq*)"
+    ]
+  }
+}

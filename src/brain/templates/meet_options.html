@@ -1,0 +1,42 @@
+{% extends "base.html" %}{% import "_macros.html" as m %}
+{# After a refused save every typed value comes back, also the boxes without a tick. #}
+{% set again = kept.mode is defined %}
+{% set v = dict(now, **kept) if again else now %}
+{% set types = (kept.type|default([]) or []) if again else now.type %}
+{% set on_days = (kept.weekday|default([]) or [])|map("string")|list if again else now.weekday %}
+{% set thanks = kept.followup|default("") if again else now.followup %}
+{% macro pick(name, label, hint, choices, value) %}
+<label>{{ label }} <span class="soft">{{ hint }}</span><select name="{{ name }}">{% for key, words in choices %}<option value="{{ key }}"{% if key == value|string %} selected{% endif %}>{{ words }}</option>{% endfor %}</select></label>
+{% endmacro %}
+{% block main %}
+<p><a href="/meet">Back to the call assistant</a></p>
+<h1>Meet options</h1>
+<p class="lead">These are only settings. The help in a call stands on the page Meet. The Brain uses what you pick here for your brief, your notes and your drafts.</p>
+<section class="card live" aria-labelledby="always"><div class="top"><h2 id="always">You always decide</h2><span class="tag ok">Always on</span></div>
+<p>The Brain never agrees a time, a price or a deal. In a call, a question about these is put off and stands on your list. Its drafts wait for you, and you send them yourself.</p>
+<p><strong>This cannot be switched off.</strong></p>
+<p class="soft">These options do not look into a calendar. Check yours before you say yes to a time.</p></section>
+<form method="post" action="/do/meet/options"><input type="hidden" name="form_token" value="{{ form_token }}"><input type="hidden" name="was" value="{{ was }}">
+<section class="card" aria-labelledby="your-calls"><h2 id="your-calls">Your calls</h2>
+<fieldset><legend>Which calls do you have?</legend><p class="soft">Tick one or more, and pick how long each one takes.</p>
+{% for c in calls %}<div class="row"><label class="tick grow"><input type="checkbox" name="type" value="{{ c.key }}"{% if c.key in types %} checked{% endif %}> <span>{{ c.label }}<br><span class="soft">{{ c.help }}</span></span></label>
+<label><span class="sr">{{ c.label }}: </span>How long?<select name="minutes_{{ c.key }}">{% for key, words in lengths %}<option value="{{ key }}"{% if key == v["minutes_" ~ c.key]|string %} selected{% endif %}>{{ words }}</option>{% endfor %}</select></label></div>
+{% endfor %}</fieldset>
+<div class="fields">{{ pick("mode", "How do you meet?", "The way you like best.", modes, v.mode) }}
+{{ m.box("booking_link", "Your booking link", v.booking_link, hint="If you have one. Empty is fine.", example="https://example.com/book") }}</div></section>
+<section class="card" aria-labelledby="when"><h2 id="when">When</h2>
+<fieldset><legend>Days for calls</legend><p class="soft">Tick one or more.</p>{% for key, words in days %}<label class="tick"><input type="checkbox" name="weekday" value="{{ key }}"{% if key in on_days %} checked{% endif %}> {{ words }}</label>{% endfor %}</fieldset>
+<fieldset><legend>Times for calls</legend><p class="soft">Leave the second time empty if you need only one.</p>
+{% for n, words in (("1", "First time"), ("2", "Second time")) %}<div class="row"><label class="grow">{{ words }}, from<input type="time" name="from{{ n }}" value="{{ v["from" ~ n] }}"></label><label class="grow">{{ words }}, to<input type="time" name="to{{ n }}" value="{{ v["to" ~ n] }}"></label></div>
+{% endfor %}</fieldset>
+<div class="fields">{{ pick("timezone", "Time zone", "Your times above are in this zone.", zones, v.timezone) }}
+{{ pick("buffer", "Free time after a call", "Time to rest and to write notes.", buffers, v.buffer) }}</div></section>
+<section class="card" aria-labelledby="how"><h2 id="how">How the call goes</h2>
+<div class="fields one">{{ pick("speech", "What do they speak in your calls?", "For the call assistant. With Hindi or Indian English it asks Google Meet for these captions. Nobody tried this in a real call yet.", languages, v.speech) }}
+{{ m.box("joins", "Who else joins from your side?", v.joins, hint="A name or a role. Empty means only you.", example="Sam Sample, who films") }}
+{{ m.box("agenda", "Questions you want to ask", v.agenda, hint="One on each line, " ~ most_questions ~ " at most. They stand in your brief.", rows=6) }}</div></section>
+<section class="card" aria-labelledby="after-it"><h2 id="after-it">After the call</h2>
+<div class="fields one">{{ pick("template", "Your page for notes", "The headings that wait for you after a call.", note_choices, v.template) }}
+<label class="tick"><input type="checkbox" name="followup" value="1"{% if thanks == "1" %} checked{% endif %}> <span>Make a thank-you draft when I save a note<br><span class="soft">It is only a draft. You read it and send it yourself.</span></span></label></div></section>
+<div class="acts"><button class="main">Save my options</button><a class="button quiet" href="/meet">Back without saving</a></div></form>
+{% endblock %}

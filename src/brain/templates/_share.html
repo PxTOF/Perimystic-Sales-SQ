@@ -1,0 +1,10 @@
+{# What sharing gives to Perimystic, and the switch for it. #}
+{% macro what(shared, never) %}
+<ul class="shared">{% for x in shared %}<li>{{ x }}</li>{% endfor %}</ul>
+<p><strong>{{ never }}</strong></p>
+<p class="soft">It goes to a private Google Sheet of Perimystic. The names, email addresses and phone numbers are the data of other people, your clients. So say yes only if you may pass them on.</p>
+{% endmacro %}
+
+{% macro press(choice, label, form_token, look="") %}
+<form class="act" method="post" action="/do/share"><input type="hidden" name="form_token" value="{{ form_token }}"><input type="hidden" name="choice" value="{{ choice }}"><button class="{{ look }}">{{ label }}</button></form>
+{% endmacro %}

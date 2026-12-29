@@ -1,0 +1,151 @@
+{% extends "base.html" %}{% import "_macros.html" as m %}{% import "_call.html" as c %}
+{% set again = kept.title is defined %}
+{% macro brand_list(name, label, chosen, nobody="") %}<label class="grow">{{ label }}<select name="{{ name }}">{% if nobody %}<option value="">{{ nobody }}</option>{% endif %}{% for b in brands %}<option value="{{ b.id }}"{% if b.id|string == chosen|string %} selected{% endif %}>{{ b.name }}</option>{% endfor %}</select></label>{% endmacro %}
+{% macro kind_list(chosen) %}<label class="grow">What kind of call?<select name="kind">{% for key, label in kinds %}<option value="{{ key }}"{% if key == chosen %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>{% endmacro %}
+{% macro before(earlier) %}{% if earlier %}<details class="card" id="earlier"><summary>Your earlier calls with them</summary><p class="soft">Only for you. The assistant never says this, and no AI gets it.</p>
+{% for x in earlier %}<h3>{{ x.day }}</h3><p class="keep">{{ x.text }}</p><p><a href="/meet?over={{ x.id }}">Look at this call</a></p>{% endfor %}</details>{% endif %}{% endmacro %}
+{% macro about_them(about) %}{% if about %}<details class="card" id="about-them"><summary>What you know about them</summary><p class="soft">Only for you. It can hold your price range. The assistant does not read it out.</p><pre class="letter">{{ about }}</pre></details>{% endif %}{% endmacro %}
+{% block main %}
+<h1>Call assistant</h1>
+<p class="lead">It joins your Google Meet call as an AI, answers simple questions with your saved answers, and writes everything down. Price, day and deal always stay with you.</p>
+{% if unread %}<p class="notice warn">An AI agent wrote answers that you did not read yet. Until you read them on <a href="/ask">Ask your Brain</a>, no saved answer is used in a call, and the assistant joins none.</p>{% endif %}
+{% if live and join %}
+<div id="call" data-call="{{ live.id }}" data-join="1">
+<div class="top"><div><h2 id="this-call">The assistant and your call{% if live.brand %} with {{ live.brand }}{% endif %}</h2><p class="soft" id="call-at" role="status">This page renews itself. If nothing new comes, <a href="/meet">look again</a>.</p></div>
+{% if live.link|link %}<a class="button" href="{{ live.link|link }}" target="_blank" rel="noopener noreferrer">Open {{ live.place }} in your browser</a>{% endif %}</div>
+{{ c.switches(live, join, form_token) }}
+<p class="notice bad" id="line-problem" role="alert" hidden></p>
+<section class="card" aria-labelledby="say-for-me"><h2 id="say-for-me">Say this for me</h2>
+<form method="post" action="/do/meet/speak" id="say-form">{{ c.hidden(form_token, live.id) }}
+<label>Your own words <span class="soft">It says exactly these words. You can name a price or a day here, because you decide it.</span><textarea name="text" rows="2">{{ kept.typed|default("") }}</textarea></label>
+<div class="acts"><button>Say it</button></div></form></section>
+{{ c.joined(live, join, form_token, kept) }}
+{{ about_them(about) }}{{ before(earlier) }}<section class="card" aria-labelledby="own-note"><h2 id="own-note">A quick note for yourself</h2>
+<form class="row" method="post" action="/do/meet/line" id="note-form">{{ c.hidden(form_token, live.id) }}<input type="hidden" name="who" value="note">
+<label class="grow">Nobody else sees it<input name="text" autocomplete="off" value="{{ kept.line|default("") }}"></label><button>Add the note</button></form></section>
+<p class="sr" id="call-said" role="status"></p>
+</div>
+{% elif live %}
+<div id="call" data-call="{{ live.id }}">
+<section class="card" aria-labelledby="this-call"><div class="top"><div><h2 id="this-call">Your call{% if live.brand %} with {{ live.brand }}{% endif %}</h2><p class="soft">{{ live.kind }}, since {{ live.started }}</p></div>
+<div class="acts">{% if live.link %}<a class="button" href="{{ live.link|link }}" target="_blank" rel="noopener noreferrer">Open {{ live.place }} in your browser</a>{% endif %}
+<form class="act" method="post" action="/do/meet/end" data-ask="End the call helper? Your notes come next.">{{ c.hidden(form_token, live.id) }}<button>End the call</button></form></div></div>
+<p class="soft" id="call-at" role="status">The suggestions come by themselves. If nothing new comes, <a href="/meet">look again</a>.</p></section>
+{{ c.first(live, form_token) }}
+<section class="card" aria-labelledby="what-they-say"><h2 id="what-they-say">What was said</h2>
+<form method="post" action="/do/meet/line" id="line-form">{{ c.hidden(form_token, live.id) }}
+<fieldset class="who-said"><legend>Who said it?</legend><label class="tick"><input type="radio" name="who" value="them"{% if kept.who|default("them") != "me" %} checked{% endif %}> Them</label><label class="tick"><input type="radio" name="who" value="me"{% if kept.who|default("them") == "me" %} checked{% endif %}> Me</label></fieldset>
+<label>Type or paste it here <span class="soft">Enter adds it. You can paste many lines at once, also captions like "Mira: Do you write the script?"</span><textarea name="text" rows="2" id="call-line" autofocus>{{ kept.line|default("") if kept.who|default("") != "note" }}</textarea></label>
+<div class="acts"><button class="main">Add it</button></div></form>
+<p class="notice bad" id="line-problem" role="alert" hidden></p>
+<div id="listen" data-told="{{ live.told }}"><h3>Let this Mac listen</h3>
+<div id="listen-yes" hidden><p class="soft">This Mac writes down what its microphone hears. It cannot know who speaks, so these lines are called Heard. Use the loudspeaker, so it hears the other side.</p>
+<p class="notice warn" id="listen-wait"{% if live.told %} hidden{% endif %}>First tell them about the helper, and press "I told them". Until then this Mac may not listen.</p>
+<div class="acts"><button type="button" id="listen-go"{% if not live.told %} disabled{% endif %}>Start listening</button></div>
+<p class="soft" id="listen-say" role="status"></p><p class="soft heard" id="listen-words"></p></div>
+<p class="soft" id="listen-no">This window cannot listen. Type or paste what they say. You can also click into the box and use the dictation of your Mac.</p></div></section>
+{{ c.rest(live, form_token, kept) }}
+{{ about_them(about) }}{{ before(earlier) }}<section class="card" aria-labelledby="own-note"><h2 id="own-note">A quick note for yourself</h2>
+<form class="row" method="post" action="/do/meet/line" id="note-form">{{ c.hidden(form_token, live.id) }}<input type="hidden" name="who" value="note">
+<label class="grow">Nobody else sees it<input name="text" autocomplete="off" value="{{ kept.line|default("") if kept.who|default("") == "note" }}"></label><button>Add the note</button></form></section>
+<p class="sr" id="call-said" role="status"></p>
+</div>
+{% else %}
+{% if setup.last %}<section class="card" id="last-call" aria-labelledby="how-it-went"><h2 id="how-it-went">The last call{% if setup.last.brand %} with {{ setup.last.brand }}{% endif %}</h2>
+<p class="notice {{ "ok" if setup.last.ok else "warn" }}">{{ setup.last.say }}</p>
+<p>{{ "It never got to its first words, so nothing was said and nothing was written down." if not setup.last.joined else "Its notes are saved as a private note. No AI service sees it. You find it on Ask your Brain." if setup.last.note else "Nothing was written down." }}</p>
+<div class="acts">{% if setup.last.note %}<a class="button" href="/meet?over={{ setup.last.call }}#notes">Look at the notes</a>{% endif %}{{ m.act("/do/meet/delete", "Delete this call", form_token, "quiet", ask="Delete this call with every line and the note that was saved by itself? This cannot be undone.", hidden={"call": setup.last.call}) }}</div></section>{% endif %}
+{% if sum %}<section class="card" id="summary" aria-labelledby="sum-it"><h2 id="sum-it">What came out of the call{% if sum.brand %} with {{ sum.brand }}{% endif %}</h2>
+{% if sum.text %}<pre class="letter" id="sum-text">{{ sum.text }}</pre>
+<p class="soft">Written by {{ sum.by }}. Each point was checked against the lines, but captions can be wrong. Read it before you use it.</p>
+{% for x in sum.email %}<p class="soft">Heard as {{ x.text }}. They said: "{{ x.line }}"</p>{% endfor %}
+<div class="acts"><button type="button" data-copy="sum-text">Copy</button>{% if sum.brand_id and sum.email %}<a class="button" href="/brands/{{ sum.brand_id }}?call={{ sum.id }}#person">Use this contact</a>{% endif %}{% if sum.to %}{{ m.act("/do/meet/summary", "Write it again", form_token, "quiet", hidden={"call": sum.id}) }}{% endif %}</div>
+{% elif sum.to %}<p>An AI can write a short summary: what it was about, what they want, their budget and day in their own words, and what comes next. Only you decide a price, a day and a deal.</p>
+<div class="acts">{{ m.act("/do/meet/summary", "Write a summary with AI", form_token, hidden={"call": sum.id}) }}</div>
+<p class="soft">This sends the lines of this call to {{ sum.to }}. Email addresses, phone numbers, the names of the speakers, your own quick notes and each line with a name from your do-not-contact list stay on this Mac.</p>
+{% else %}<p class="soft">{{ sum.why or sum.no_ai }} The lines stand below.</p>{% endif %}</section>{% endif %}
+{% if teach %}<section class="card" id="teach" aria-labelledby="teach-it"><h2 id="teach-it">Tell your Brain what they asked</h2>
+<p>They asked this{% if sum and sum.brand %} in the call with {{ sum.brand }}{% endif %}, and there is no saved answer yet. When you save one, the assistant and the helper can use it in the next call.</p>
+{% for x in teach %}<details{% if loop.first %} open{% endif %}><summary>{{ x.ask }}</summary>
+<form class="question" method="post" action="/do/ask/answer"><input type="hidden" name="form_token" value="{{ form_token }}">
+{{ m.box("question", "The question", x.ask) }}{{ m.box("answer", "Your answer", x.own, hint="These are your own words from the call. Change what you like." if x.own else "The assistant can say it out loud, so leave prices and days out.", rows=3) }}
+<div class="acts"><button>Save this as my answer</button></div></form></details>{% endfor %}
+<div class="acts">{{ m.act("/do/meet/later", "Not now", form_token, "quiet", hidden={"call": sum.id}) }}</div></section>{% endif %}
+<section class="card live" aria-labelledby="join-it"><h2 id="join-it">Send the assistant into the call</h2>
+{% if not setup.ready or not setup.tried %}{% set step = 1 if not setup.got else 2 if not setup.signed else 3 %}
+<ol class="big-steps first-use">
+<li class="{{ "now" if step == 1 else "done" }}"><span class="nr" aria-hidden="true">{{ "1" if step == 1 else "✓" }}</span><div><h3>Get the parts</h3>
+{% if step == 1 %}<p>It needs some free programs that hear and speak. They stay in the folder of this app. This is still missing: {{ setup.missing|join(", ") }}. It takes a few minutes.</p>
+<div class="acts">{{ m.act("/do/meet/parts", "Get the parts", form_token, "main") }}</div>{% else %}<p>The parts are there.</p>{% endif %}</div></li>
+<li class="{{ "now" if step == 2 else "later" if step == 1 else "done" }}"><span class="nr" aria-hidden="true">{{ "2" if step < 3 else "✓" }}</span><div><h3>Sign it in to Google</h3>
+{% if step < 3 %}<p>Google Meet lets it in only with a Google account. Use an extra account for it, not your own. Its name is what the others see, for example "Assistant of {{ me.owner_name or "Robin" }}". You type the password on the page of Google. This app never sees it.</p>
+{% if step == 2 %}<div class="acts">{{ m.act("/do/meet/signin", "Sign in", form_token, "" if setup.folder else "main", hidden={"go": "open"}) }}{% if setup.folder %}{{ m.act("/do/meet/signin", "I signed in", form_token, "main", hidden={"go": "done"}) }}{% endif %}</div>{% if setup.folder %}<p>Did you sign in? Then quit that Chrome window with Command and Q, and press I signed in.</p>{% endif %}{% endif %}{% else %}<p>You said that it is signed in.</p>{% endif %}</div></li>
+<li class="{{ "now" if step == 3 else "later" }}"><span class="nr" aria-hidden="true">3</span><div><h3>Make a first test call</h3><p>Open Google Meet yourself and start a new call. Paste its link below and send the assistant. Press Admit when it asks. Say hello, ask a question, and ask for a price. Do this before you use it with a client.</p></div></li></ol>{% endif %}
+<form method="post" action="/do/meet/join"><input type="hidden" name="form_token" value="{{ form_token }}">
+<div class="fields">{{ brand_list("brand", "Who is the call with?", kept.with if kept.join is defined else picked or "", "Nobody from my list") }}
+<label class="grow">How does it talk?<select name="talks">{% for key, label in setup.modes %}<option value="{{ key }}"{% if key == (kept.talks if kept.join is defined else "itself") %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+{{ m.box("link", "Google Meet link", kept.link if kept.join is defined else "", example="https://meet.google.com/abc-defg-hij", wide=True) }}</div>
+<details id="extra"{% if kept.extra|default("") %} open{% endif %}><summary>Extra answers only for this call</summary>
+{{ m.box("extra", "One on each line, like: question = answer", kept.extra|default(""), hint="The assistant says them word for word when somebody asks exactly this. After the call they are gone. An AI that you connected may read them. Leave prices, days and promises out.", rows=4, example="Did you see our new lamp? = We saw it on your website.") }}</details>
+<div class="acts"><button{% if setup.ready %} class="main"{% endif %}{% if not setup.ready %} disabled data-off{% endif %}>Send the assistant into the call</button></div>
+<p class="soft">We tested it only on a pretend Meet page. It was never in a real Google Meet call yet, so make a test call with yourself first.</p></form>
+<h3>This is what it will do</h3>
+<ul class="why"><li>It asks to come in. Somebody in the call has to let it in.</li>
+<li>First it says that it is an AI, that it writes down what is said, and that only you decide prices, days and deals. If somebody does not want this, it leaves at once.</li>
+<li>By itself, it says only your saved answers, word for word, and a few fixed lines of this app.</li>
+<li>A question about a price, a day, extra work, a deal or a promise is put off. It stands on your list.</li>
+<li>With more than one other person in the call, it answers only after "Hello, wake up". You count too. So in a call with you and one client it waits for these words.</li>
+<li>You can mute it, take over or let it leave on this page at any time.</li>
+<li>After the call its notes are saved by themselves, as a private note.</li></ul>
+<details><summary>Read its first words</summary><p class="letter">{{ setup.intro }}</p></details>
+{% set tried = kept.tried|default({}) %}<details id="try-it"{% if tried %} open{% endif %}><summary>Try it: what would it say?</summary>
+<form method="post" action="/do/meet/try"><input type="hidden" name="form_token" value="{{ form_token }}">
+{{ m.box("line", "Write what a client may ask", tried.line|default(""), hint="You are the client now. Nothing is said out loud and nothing is saved.", example="Do you write the script?") }}
+<div class="acts"><button>See what it would say</button></div></form>
+{% if tried.what is defined %}<div class="option"><p class="soft">{{ tried.what }}</p>{% if tried.words %}<p class="say-now">{{ tried.words }}</p>{% endif %}
+{% if tried.source %}<p class="soft">From: {{ tried.source }}{% if tried.to %} <a href="{{ tried.to }}">Look at it</a>{% endif %}</p>{% elif tried.to %}<p><a href="{{ tried.to }}">Tell your Brain the answer</a></p>{% endif %}</div>{% endif %}</details>
+{% if setup.ready %}<details><summary>Its parts and its Google account</summary><p class="soft">The sign-in lies only on this Mac. Signing out deletes it.</p><div class="acts">{{ m.act("/do/meet/parts", "Get the parts again", form_token) }}{{ m.act("/do/meet/signin", "Sign it out", form_token, "quiet", ask="Sign the assistant out? Its sign-in is deleted from this Mac.", hidden={"go": "out"}) }}</div></details>{% endif %}</section>
+<details id="beside"{% if kept.start is defined %} open{% endif %}><summary>Or use the helper next to the call, for Zoom, Teams or the phone</summary>
+<section class="card" aria-labelledby="start-it"><h2 id="start-it">Start the helper</h2>
+<p class="soft">It does not join. You add what they say, and it suggests what you can answer. You say the words yourself, after your yes.</p>
+<form method="post" action="/do/meet/start"><input type="hidden" name="form_token" value="{{ form_token }}">
+<div class="fields">{{ brand_list("brand", "Who is the call with?", kept.with if kept.start is defined else picked or "", "Nobody from my list") }}{{ kind_list(kept.kind if kept.start is defined else kind) }}
+{{ m.box("link", "Call link", kept.link if kept.start is defined else "", hint="If you have one. Google Meet, Zoom, Teams or another one.", example="https://meet.example.com/abc", wide=True) }}</div>
+<div class="acts"><button>Start the call helper</button></div></form></section></details>
+{% endif %}
+<section class="card" aria-labelledby="limits"><h2 id="limits">What it can and cannot do</h2>
+<ul class="why"><li>The assistant joins only Google Meet, and only after you press the button. It never joins by itself.</li>
+<li>It never agrees a price, a discount, a day, a time, a deal or a promise. It only says that it passes it on to you. This cannot be switched off.</li>
+<li>It works best in English. It knows a few Hindi words: a stop, a no, a price, a day, and your saved answers in Hindi. It reads the captions of Google Meet, so it can miss something or understand it wrong.</li>
+<li>No sound is saved or sent anywhere, only text. {{ goes_to }}</li>
+<li>It works only while this app is open. When you close the app, it leaves the call.</li>
+<li>The helper next to the call hears the microphone only when you let it listen. It says nothing itself.</li>
+<li>We tested it only on a pretend Meet page. It was never in a real Google Meet call yet, so make a test call with yourself first.</li></ul></section>
+{% if answers %}<section aria-labelledby="to-copy"><h2 id="to-copy">Drafts to copy</h2><p class="soft">Read each one and change what you like. Then copy it and send it yourself.</p>
+{% for d in answers %}{{ m.mail(d, form_token, kept) }}{% endfor %}</section>{% endif %}
+<section aria-label="Before and after the call">
+<details{% if brief %} open{% endif %}><summary>Before a call: read a short page about them</summary>
+<div class="card">{% if not brands %}<p class="soft">You have no brands yet. <a href="/scout">Add one in Brands</a> first.</p>{% endif %}
+<form class="row" method="get" action="/meet">{{ brand_list("brand", "Who is the call with?", picked or "") }}{{ kind_list(kind) }}<button{% if not brands %} disabled{% endif %}>Make the brief</button></form>
+{% if brief %}<h3>Your brief</h3><p class="soft">Only for you. It can hold your price range, so do not send it to anybody.</p><pre class="letter" id="brief">{{ brief }}</pre><div class="acts"><button type="button" data-copy="brief">Copy</button></div>{% endif %}</div></details>
+<details id="notes"{% if last or again %} open{% endif %}><summary>After a call: save your notes</summary>
+<div class="card"><h3>Notes after the call</h3>
+{% if last and not again %}<p class="notice ok">These are the lines of your {{ "last " if not last.noted }}call. {{ "They are saved already. Save them here only if you want a changed note next to it." if last.noted else "Change what you like, then save them." }}</p>{% endif %}
+<form class="fields one" method="post" action="/do/meet/note"><input type="hidden" name="form_token" value="{{ form_token }}"><input type="hidden" name="kind" value="{{ kind }}"><input type="hidden" name="of_call" value="{{ kept.of_call|default("") if again else last.id if last else "" }}">
+{{ brand_list("brand", "Who was the call with?", kept.brand|default("") if again else last.brand_id or "" if last else picked or "", "No brand") }}
+{{ m.box("title", "Name of the note", kept.title|default("") if again else note.title) }}
+{{ m.box("text", "What was said and what you promised", kept.text|default("") if again else note.text, rows=14) }}
+<label class="tick"><input type="checkbox" name="private" value="1"{% if not again or kept.private|default("1") %} checked{% endif %}> Keep it private, so no AI service ever sees it</label>
+{% if me.meet.followup %}<p class="soft">If you pick a brand, saving the note also makes a thank-you draft. Only you can send it.</p>{% endif %}
+<div class="acts"><button>Save the note</button></div></form></div></details>
+{% if done %}<details><summary>Finished calls</summary>
+<p class="soft">The lines of a call stay on this Mac until you delete them here.</p>
+<ul class="list">{% for x in done %}<li><span class="grow">{{ x.brand or "Nobody from your list" }}<br><span class="soft">{{ x.day }}, {{ x.lines }} line{{ "" if x.lines == 1 else "s" }}{{ ", notes saved" if x.noted and x.lines }}</span></span>{% if x.lines %}<a class="button" href="/meet?over={{ x.id }}#notes">Make notes of it</a>{% endif %}{{ m.act("/do/meet/delete", "Delete this call", form_token, "quiet", ask="Delete this call with every line? A note that was saved by itself goes too. This cannot be undone.", hidden={"call": x.id}) }}</li>{% endfor %}</ul></details>{% endif %}
+<details><summary>Settings for your calls</summary>
+<div class="card"><ul class="why">
+<li>{% for key, label in kinds %}{{ label }}, {{ me.meet.minutes[key] }} minutes{{ ". " if not loop.last }}{% endfor %}.</li>
+<li>{{ {"phone": "By phone", "video": "By video", "person": "In person"}[me.meet.mode] }}{% if me.meet.joins %}, with {{ me.meet.joins }}{% endif %}.</li>
+<li>{{ hours }}.{% if me.meet.buffer %} Then {{ me.meet.buffer }} minutes free.{% endif %}</li>
+{% if me.meet.booking_link %}<li class="keep">Booking link: {{ me.meet.booking_link }}</li>{% endif %}
+</ul><div class="acts"><a class="button" href="/meet/options">Meet options</a></div></div></details></section>
+{% endblock %}

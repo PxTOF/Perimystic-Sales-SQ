@@ -1,0 +1,12 @@
+{% extends "base.html" %}{% import "_macros.html" as m %}
+{% block main %}
+<h1>Live</h1>
+<p class="lead">See what your helpers do right now. You have to do nothing here. This page starts nothing and sends nothing.</p>
+<p class="soft" id="live-at">Looked at {{ live.at }}.</p>
+<p class="soft"><a href="/live">Look again</a></p>
+<p class="sr" id="live-said" role="status"></p>
+{% include "_live.html" %}
+{% if problems %}<section class="card" id="problems"><h2>What did not work</h2><p class="soft">From the last 30 days. A line goes away when the same work goes well later.</p>
+<ul class="list">{% for p in problems %}<li><div class="grow"><strong>{% if p.brand_id %}<a href="/brands/{{ p.brand_id }}">{{ p.brand }}</a>{% else %}{{ p.brand or p.who }}{% endif %}</strong><br>{{ p.say }}<br><span class="soft">{{ p.who }}, {{ p.at|when }}</span></div>
+{% if p.again %}{{ m.act("/do/brands/" ~ p.brand_id ~ "/" ~ p.again, "Try again", form_token, say="Try again for " ~ p.brand) }}{% endif %}{{ m.act("/do/problems/" ~ p.id ~ "/hide", "Hide", form_token, "quiet", say="Hide the problem of " ~ (p.brand or p.who)) }}</li>{% endfor %}</ul></section>{% endif %}
+{% endblock %}

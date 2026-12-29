@@ -1,0 +1,17 @@
+{% extends "base.html" %}{% import "_macros.html" as m %}
+{% block main %}
+<h1>Messages</h1>
+<p class="lead">First emails, follow-ups and short messages. Read each text, change what you like, and say yes or no.</p>
+<p class="soft">A yes counts only for the exact words and the address on the page. The Sender then sends the emails by itself, after you press Start sending in <a href="/sender">Sender</a>. Did somebody write back? Paste it in <a href="/auditor">Auditor</a>.</p>
+<nav class="tabs" aria-label="Filter">{% for k, label in shows.items() %}<a href="/writer?show={{ k }}"{% if show == k %} aria-current="true"{% endif %}>{{ label }} <span>{{ counts[k] }}</span></a>{% endfor %}<a href="/writer?show=messages">Instagram and LinkedIn <span>{{ counts.messages }}</span></a></nav>
+{% for d in rows %}{{ m.mail(d, form_token, kept, me.rules) }}{% else %}<div class="empty">{% if show == "ready" and counts.messages %}<strong>No email waits.</strong><span>{{ counts.messages }} message{{ " stands" if counts.messages == 1 else "s stand" }} under <a href="/writer?show=messages">Instagram and LinkedIn</a>.</span>{% else %}<strong>Nothing here.</strong>{% endif %}{% if show != "ready" %}<span>{{ {"approved": "Say yes to an email first. It then stands here until the Sender sends it.", "sent": "No email went out yet. Say yes to one, then press Start sending in Sender.", "aside": "An email that you put aside or say no to stands here.", "blocked": "An email that was stopped stands here."}[show] }}</span><a class="button" href="{{ "/sender" if show == "sent" and counts.approved else "/writer" }}">{{ "Open Sender" if show == "sent" and counts.approved else "See the emails to read" }}</a>{% elif missing %}{% elif can %}<span>Pick a brand below and let the Writer start.</span>{% else %}<span>The Writer needs a brand that you marked as a good fit.</span><a class="button" href="/scout">Open Brands</a>{% endif %}</div>{% endfor %}
+{% if look and not missing %}<p class="notice warn">The Writer waits for your look at {{ look }} brand{{ "" if look == 1 else "s" }}. <a href="/scout?show=good">Open Brands</a> to see why.</p>{% endif %}
+{% if can and not missing %}<section id="can"><h2>Brands without a first email</h2><ul class="list">{% for b in can %}<li><a class="grow" href="/brands/{{ b.id }}">{{ b.name }}</a>{{ m.act("/do/brands/" ~ b.id ~ "/write", "Write a first email", form_token, say="Write a first email to " ~ b.name) }}</li>{% endfor %}</ul></section>{% endif %}
+{% set k = kept if kept.form|default("") == "/do/own-words" else {} %}
+<section class="card" id="own-words"><details{% if k %} open{% endif %}><summary><h2>Use your own words</h2></summary>
+<p class="soft">Fill in a box, and the app uses your words for that text. It puts these in for each company: {name} the first name, {brand} the company, {detail} what it found about them, {offer} your offer, {sender} your name. An empty box means that the app writes. Every text still waits for your yes.</p>
+<form method="post" action="/do/own-words"><input type="hidden" name="form_token" value="{{ form_token }}">
+{% for box, label in boxes.items() %}{{ m.box(box, label, k[box]|default(me[box]), rows=0 if box == "own_subject" else 6, example="A question about {brand}" if box == "own_subject" else "Hi {name}, ...") }}{% endfor %}
+{{ m.box("messages_per_day", "Messages a day that you send by hand, on each of the two", k.messages_per_day|default(me.messages_per_day), type="number") }}
+<div class="acts"><button>Save my words</button></div></form></details></section>
+{% endblock %}

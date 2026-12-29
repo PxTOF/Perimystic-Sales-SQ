@@ -1,0 +1,47 @@
+{% from "_macros.html" import logo %}<!doctype html>
+<html lang="en"{% if still %} data-motion="off"{% endif %}>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>{{ title }} · Perimystic Sales SQ</title>
+<link rel="icon" href="/look/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/look/brain.css?v={{ version }}">
+<script src="/look/motion.js?v={{ version }}"></script>
+<script src="/look/brain.js?v={{ version }}" defer></script>
+</head>
+{% set own_mark = {"/": "ast", "/scout": "eyes", "/writer": "squig", "/ask": "bloom", "/setup": "bolt"} %}{# each page has one of the five marks of Perimystic #}
+<body{% if self.alone() %} class="alone{% if roomy|default(false) %} roomy{% endif %}"{% endif %} data-k="{{ "bloom" if path.startswith("/ask") or path == "/do/answer" else "eyes" if path.startswith("/brands/") else "ast" if self.alone() else own_mark.get(path, "bolt") }}">
+<a class="skip" href="#main">Skip to content</a>
+{% if working %}<div id="prog" aria-hidden="true"></div>{% endif %}
+{% block alone %}{% endblock %}
+{# a page without a name of its own on the side belongs to Settings #}
+{% block side %}{% set here = "/ask" if path == "/do/answer" or path.startswith("/ask") else "/scout" if path.startswith("/brands/") else path if path in ("/", "/scout", "/writer") else "" if path in tools|map("first") or path == "/meet/options" else "/setup" %}
+<header class="side">
+  <a class="logo" href="/">{{ logo() }}<span><span class="sr">Perimystic Sales SQ</span><span class="name" aria-hidden="true">Sales SQ</span>{% if me.brand_name %} <span class="soft">for {{ me.brand_name }}</span>{% endif %}</span></a>
+  <nav aria-label="Pages">
+  {% for href, label, badge in nav %}
+    <a href="{{ href }}"{% if href == here %} aria-current="page"{% endif %}><span class="label">{{ label }}<span class="sr">: </span><span class="hint">{{ hints[href] }}</span></span>{% if badge and n[badge] %} <span class="n">{{ n[badge] }}<span class="sr"> waiting</span></span>{% endif %}<i class="pm" data-k="{{ {"/": "ast", "/scout": "eyes", "/writer": "squig", "/ask": "bloom"}[href] }}" aria-hidden="true"></i></a>
+  {% endfor %}
+  </nav>
+  <div class="foot"><a class="settings" href="/setup"{% if here == "/setup" %} aria-current="page"{% endif %}>Settings</a>
+  <details class="more-tools"{% if path in tools|map("first") or path == "/meet/options" %} open{% endif %}><summary>More tools</summary>
+  <nav aria-label="More tools">{% for href, label in tools %}<a href="{{ href }}"{% if href == path or href == "/meet" and path == "/meet/options" %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}</nav></details>
+  <p>An email goes out only after your yes. You copy messages and answers, and send them yourself.</p></div>
+</header>{% endblock %}
+<main id="main" tabindex="-1">
+  {% if assistant %}<section class="card in-call" aria-label="The call assistant"><p><strong>{{ assistant.say }}</strong> <a href="/meet">Open its page</a></p>
+  {% if not assistant.leaving %}<form class="acts" method="post" action="/do/meet/switch"><input type="hidden" name="form_token" value="{{ form_token }}"><input type="hidden" name="call" value="{{ assistant.call }}">
+  <button name="go" value="{{ "talk" if assistant.quiet else "mute" }}">{{ "Let it talk" if assistant.quiet else "Mute it" }}</button><button class="danger" name="go" value="leave">Leave the call</button></form>{% endif %}</section>{% endif %}
+  {% if message and message.text %}<div id="said"><p class="notice {{ message.kind }}" role="{{ "alert" if message.kind == "bad" else "status" }}">{{ message.text }}</p></div>{% endif %}
+  {% if news.text|default("") %}<p class="notice {{ news.kind }}" role="{{ "alert" if news.kind == "bad" else "status" }}">{{ news.text }}</p>{% endif %}
+  {% if path != "/live" %}{# the Live page says these three by itself, and keeps them fresh. Home and Brands say what works now in their own line #}
+  {% if working and path not in ("/", "/scout") %}<p class="notice warn" id="working"{% if kept %} data-kept="1"{% endif %} data-now="{{ working }}" role="status">Working: {{ working }}. The page renews itself.</p>{% endif %}
+  {% if never_problem %}<p class="notice bad" role="alert">{{ never_problem }}</p>{% endif %}
+  {% if broken %}<p class="notice bad" role="alert">{{ broken }}</p>{% endif %}
+  {% endif %}
+  {% if missing and path not in ("/", "/setup", "/connect") and not path.startswith(("/welcome", "/ask")) %}<p class="notice warn">The setup is not finished, so nothing can be written yet. <a href="/ask#knows">Finish it now</a>.</p>{% endif %}
+  {% block main %}{% endblock %}
+</main>
+</body>
+</html>

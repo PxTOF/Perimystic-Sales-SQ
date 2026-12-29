@@ -1,0 +1,8 @@
+{% extends "base.html" %}{% import "_connect.html" as who %}
+{% block main %}
+<h1>Connect your brain</h1>
+<p class="lead">Pick who does the thinking for this app. You can change it at any time. Whatever you pick, no email leaves without your yes.</p>
+<p class="soft">Not sure? If you already pay for Claude, take Claude. If not, take the free AI keys. One key is enough to start.{% if missing %} When you have picked, <a href="/">go back to your next step</a>.{% endif %}</p>
+{{ who.cards(brain, form_token) }}
+{{ who.parts(brain, form_token, path) }}
+{% endblock %}

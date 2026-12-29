@@ -1,0 +1,74 @@
+{% extends "base.html" %}{% import "_macros.html" as m %}
+{% macro say_no(to) %}{{ m.act(to, "Do not send", form_token, "quiet", hidden={"to": "rejected"}) }}{% endmacro %}
+{% macro email_card(d) %}
+<article class="card mail" id="email-{{ d.id }}">
+<header><div><h3><a href="/brands/{{ d.brand_id }}">{{ d.brand }}</a></h3><p class="soft">{{ "Follow-up" if d.kind == "followup" else "First email" }} to <strong>{{ d.to_email }}</strong></p></div>{% if d.stop %}<span class="tag bad">Not ready</span>{% endif %}</header>
+{% if d.stop %}<p class="notice bad">{{ d.stop|plain }}</p>{% endif %}
+{% if d.soon and not d.stop %}<p class="notice warn">{{ d.soon|plain }}</p><div class="acts">{{ m.act("/do/brands/" ~ d.brand_id ~ "/soon", "Go on now", form_token, "quiet", hidden={"channel": "email"}, say="Write an email to " ~ d.brand ~ " now too") }}</div>{% endif %}
+{% if d.size %}<p class="notice warn">{{ d.size|plain }}</p>{% endif %}
+{% if d.why %}<p class="notice warn">{{ d.why|plain }}</p>{% endif %}
+<p class="subject">{{ d.subject }}</p>
+<pre class="letter">{{ d.body }}</pre>
+{% if d.unread %}<p class="notice warn">Nobody checked these words yet. Wait for the check, or <a href="/writer#draft-{{ d.id }}">open it in Messages</a> and start it, before your yes.</p>{% endif %}
+{% for c in d.checks if not c.ok and c.why and c.why != d.stop %}<p class="soft">{{ c.why|plain }}</p>{% endfor %}
+{{ m.ai_says(d, me.rules, home=True) }}
+<div class="acts choose">{% if not d.stop and not d.soon %}{{ m.act("/do/yes", "Yes, send", form_token, "yes", hidden={"item": d.id ~ ":" ~ d.mark, "check": d.check, "others": word}, say="Yes, send this email to " ~ d.brand,
+ ask=("1 other email with your yes goes out too. Send both, slowly?" if others == 1 else others ~ " other emails with your yes go out too. Send all " ~ (others + 1) ~ ", slowly?") if others else "") }}{% endif %}
+{% if not d.went %}<details class="edit"{% if kept.id|default(0) == d.id %} open data-kept="1"{% endif %}><summary class="button">Edit</summary>
+<form method="post" action="/do/drafts/{{ d.id }}/edit"><input type="hidden" name="form_token" value="{{ form_token }}">
+{{ m.box("subject", "Subject", kept.subject if kept.id|default(0) == d.id else d.subject) }}{{ m.box("body", "Text", kept.body if kept.id|default(0) == d.id else d.body, rows=12) }}
+<div class="acts"><button>Save the new words</button></div></form></details>{% endif %}
+{{ say_no("/do/drafts/" ~ d.id ~ "/move") }}</div>
+</article>
+{% endmacro %}
+{% macro message_card(t) %}
+<article class="card mail" id="message-{{ t.id }}">
+<header><div><h3><a href="/brands/{{ t.brand_id }}">{{ t.brand }}</a></h3><p class="soft">{{ t.channel_name }} message{% if t.to_name %} to <strong>{{ "@" if t.channel == "instagram" }}{{ t.to_name }}</strong>{% endif %}. The app never sends it. You send it yourself.</p></div>{% if t.stop %}<span class="tag bad">Not ready</span>{% elif t.status == "approved" %}<span class="tag ok">Your yes</span>{% endif %}</header>
+{% if t.stop %}<p class="notice bad">{{ t.stop|plain }}</p>{% endif %}
+{% if t.size %}<p class="notice warn">{{ t.size|plain }}</p>{% endif %}
+{% if t.why %}<p class="notice warn">{{ t.why|plain }}</p>{% endif %}
+{% if t.rest %}<p class="notice warn">{{ t.rest|plain }} <a href="/writer?show=messages">Open it in Messages</a></p>{% endif %}
+<pre class="letter" id="words-{{ t.id }}">{{ t.body }}</pre>
+{% for c in t.checks if not c.ok and c.why and c.why != t.stop %}<p class="soft">{{ c.why|plain }}</p>{% endfor %}
+{% if me.rules and t.status == "ready" %}<p class="soft">Your own rules were not checked here. Check them yourself.</p>{% endif %}
+<div class="acts choose">{% if t.status == "approved" %}{% if t.may_copy %}<button type="button" class="yes" data-copy="words-{{ t.id }}">Copy</button>{% endif %}
+{{ m.act("/do/messages/" ~ t.id ~ "/sent", "I sent it myself", form_token, ask="Did you send this message yourself?", hidden={"mark": t.mark}) }}
+{% else %}{% if not t.stop %}{{ m.act("/do/messages/" ~ t.id ~ "/yes", "Yes, I send it myself", form_token, "yes", hidden={"mark": t.mark}) }}{% endif %}
+<details class="edit"{% if kept.message|default(0) == t.id %} open data-kept="1"{% endif %}><summary class="button">Edit</summary>
+<form method="post" action="/do/messages/{{ t.id }}/edit"><input type="hidden" name="form_token" value="{{ form_token }}">
+{{ m.box("body", "Message", kept.words if kept.message|default(0) == t.id else t.body, rows=6) }}
+<div class="acts"><button>Save the new words</button></div></form></details>
+{{ say_no("/do/messages/" ~ t.id ~ "/move") }}{% endif %}</div>
+</article>
+{% endmacro %}
+{% block main %}
+<div class="home" id="home"{% if kept %} data-kept="1"{% endif %}>
+<h1>Home</h1>
+<p class="lead">Here you see what to do next. No email leaves without your yes.</p>
+<p class="notice warn" id="home-old" hidden>Something new is here. Finish what you do first. Then <a href="/">open Home again</a>.</p>
+{% set first = todo[0] if todo else {"say": "Nothing waits for you.", "why": "You can add more brands when you want to go on.", "do": "Add brands", "to": "/scout#add", "press": "", "ask": ""} %}
+<section class="card next" id="next"><h2 class="soft">Your next step</h2><p class="big">{{ first.say }}</p>
+{% if first.why %}<p>{{ first.why }}</p>{% endif %}
+<div class="acts">{% if first.press %}{{ m.act(first.press, first.do, form_token, "main", ask=first.ask) }}<a class="button quiet" href="{{ first.to }}">{{ first.look }}</a>{% else %}<a class="button main" href="{{ first.to }}">{{ first.do }}</a>{% endif %}</div>
+{% if todo|length > 1 %}<details id="waits"><summary>What else waits ({{ todo|length - 1 }})</summary>
+<ul class="list">{% for t in todo[1:] %}<li><div class="grow"><strong>{{ t.say }}</strong>{% if t.why %}<br><span class="soft">{{ t.why }}</span>{% endif %}</div><a class="button" href="{{ t.to }}">{{ t.do }}</a></li>{% endfor %}</ul></details>{% endif %}</section>
+<ul class="four">{% for x in numbers %}<li><a href="{{ x.to }}"><span class="what">{{ x.label }}</span> <strong>{{ x.n }}</strong> <span class="soft">{{ x.note }}</span></a></li>{% endfor %}</ul>
+{% set shown = texts|map(attribute="mail")|select|map(attribute="id")|list %}
+<section id="happening"><h2>Happening now</h2>{% include "_now.html" %}
+{% if sends %}<div class="acts">{{ m.act("/do/sender/stop", "Stop all email", form_token, "danger") }}<a class="button quiet" href="/writer?show=approved">Emails with your yes</a></div>{% endif %}{% if rounds %}<div class="acts">{{ m.act("/do/daily/stop", "Stop the daily round", form_token, "quiet") }}</div>{% endif %}<p class="soft" id="home-at"></p>{% if problems %}<p class="soft">{{ problems }} {{ "thing" if problems == 1 else "things" }} did not work. <a href="/live#problems">See what</a>.</p>{% endif %}</section>
+{% if kept.form|default("") == "/do/drafts/" ~ kept.id|default(0) ~ "/edit" and kept.id not in shown %}<section class="card"><h2>These words were not saved</h2><p class="soft">Copy them if you still need them.</p><pre class="letter">{{ kept.subject }}
+
+{{ kept.body }}</pre></section>
+{% elif kept.message|default(0) and kept.message not in texts|map(attribute="text")|select|map(attribute="id")|list %}<section class="card"><h2>These words were not saved</h2><p class="soft">Copy them if you still need them.</p><pre class="letter">{{ kept.words }}</pre></section>{% endif %}
+{% if texts %}<section id="texts"><h2>Ready for your yes</h2>
+{% for x in before %}<p class="notice">{{ x.say }}{% if x.do %} <a href="{{ x.to }}">{{ x.do }}</a>.{% endif %}</p>{% endfor %}
+{% for x in texts %}{{ email_card(x.mail) if x.mail else message_card(x.text) }}{% endfor %}
+{% if more %}<p class="soft">{{ more }} more {{ "waits" if more == 1 else "wait" }} in <a href="{{ rest }}">Messages</a>.</p>{% endif %}</section>{% endif %}
+{% if week.any %}<section id="week"><details><summary>Your last 7 days</summary>
+<ul class="list">{% for x in week.lines %}<li><span class="grow">{{ x.label }}</span><strong>{{ x.n }}</strong><span class="soft">{{ x.before }} in the 7 days before</span></li>{% endfor %}</ul>
+{% if week.worked %}<h3>What got replies</h3><p class="soft">Companies that wrote back after a text. These are counts and no proof of what works best.</p>
+<ul class="list">{% for x in week.worked %}<li><span class="grow">{{ x.way }}</span><span>{{ x.back }} of {{ x.sent }} wrote back</span>{% if x.share %}<span class="soft">{{ x.share }}</span>{% endif %}</li>{% endfor %}</ul>{% endif %}</details></section>{% endif %}
+{% if ad %}<aside id="perimystic-card" aria-label="About Perimystic"><h2>Made by Perimystic</h2><p>Do you want help with content and sales for your brand? Have a look at our website.</p>
+<div class="acts"><a class="button" href="https://perimystic.vercel.app" target="_blank" rel="noopener noreferrer">perimystic.vercel.app<span class="sr"> (opens in your browser)</span></a>{{ m.act("/do/card/close", "Close", form_token, "quiet", say="Close this card for today") }}</div></aside>{% endif %}
+</div>
+{% endblock %}

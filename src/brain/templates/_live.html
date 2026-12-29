@@ -1,0 +1,16 @@
+<div id="live-now" data-at="{{ live.at }}" data-say="{{ live.say }}">
+<div data-piece="trouble">{% for x in live.trouble %}<p class="notice bad">{{ x }}</p>{% endfor %}</div>
+<div data-piece="work">{% if live.work %}<p class="notice warn"><strong>Working:</strong> {{ live.work.label }}. It began at {{ live.work.at }}{% if live.work.minutes %}, {{ live.work.minutes }} minute{{ "" if live.work.minutes == 1 else "s" }} ago{% endif %}.</p>{% else %}<p class="notice">No slow work runs now.</p>{% endif %}</div>
+<div class="live-cards">
+{% for a in live.agents %}<section class="card{{ " live" if a.now and a.now != "Rests." }}" data-piece="{{ a.to }}"><header><h2><a href="{{ a.to }}">{{ a.name }}</a></h2>{% if a.last.state|default("") == "stuck" %}<span class="tag bad">Look</span>{% endif %}</header>
+<p class="soft">{{ does[a.name] }}</p>
+<dl><dt>Now</dt><dd>{{ a.now or "Rests." }}</dd><dt>Waits for</dt><dd>{{ a.waits }}</dd>
+<dt>Last</dt><dd>{% if a.last %}{{ a.last.say }}{% if a.last.brand %} <span class="soft">{{ a.last.brand }}</span>{% endif %}<br><time class="soft">{{ a.last.at|when }}</time>{% else %}Nothing yet.{% endif %}</dd>
+<dt>Starts</dt><dd class="soft">{{ a.starts }}</dd></dl></section>
+{% endfor %}
+</div>
+<section><h2>What waits for you</h2><ul class="list" data-piece="waits">{% for w in live.waits %}<li><span class="tag{{ " warn" if w.n }}">{{ w.n }}</span><span class="grow">{{ w.say }}</span>{% if w.n and w.to %}<a class="button" href="{{ w.to }}" aria-label="Open: {{ w.say }}">Open</a>{% endif %}</li>{% endfor %}</ul></section>
+<section><h2>What happened last</h2><div data-piece="steps">{% if live.steps %}<ul class="list steps">{% for s in live.steps %}<li><time>{{ s.at|when }}</time><span class="who-is">{{ s.who }}</span><span class="grow">{{ s.say }}{% if s.brand %} <span class="soft">{{ s.brand }}</span>{% endif %}</span>{% if s.state == "stuck" %}<span class="tag bad">Look</span>{% endif %}</li>{% endfor %}</ul>{% else %}<p class="soft">Nothing yet.</p>{% endif %}
+{% if live.visitor %}<p class="soft">{{ live.visitor }}</p>{% endif %}</div>
+<details><summary>Older steps</summary><div data-piece="older">{% if live.older %}<ul class="list steps">{% for s in live.older %}<li><time>{{ s.at|when }}</time><span class="who-is">{{ s.who }}</span><span class="grow">{{ s.say }}{% if s.brand %} <span class="soft">{{ s.brand }}</span>{% endif %}</span>{% if s.state == "stuck" %}<span class="tag bad">Look</span>{% endif %}</li>{% endfor %}</ul>{% else %}<p class="soft">Nothing older.</p>{% endif %}</div></details></section>
+</div>

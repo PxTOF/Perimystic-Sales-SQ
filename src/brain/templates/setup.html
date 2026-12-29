@@ -1,0 +1,83 @@
+{% extends "base.html" %}{% import "_macros.html" as m %}{% import "_share.html" as sh %}
+{% block main %}
+<h1>Settings</h1>
+<p class="lead">Come here when you want to change something, or when a line below has no tick. Press a name to open it.</p>
+<ul class="list">{% for s in steps %}<li><span class="mark {{ "yes" if s.ok else "no" if s.must else "" }}">{{ "✓" if s.ok else "!" }}</span><div class="grow"><a href="{{ s.to }}">{{ s.label }}</a>{% if not s.ok and s.why %}<br><span class="soft">{{ s.why }}</span>{% endif %}</div></li>{% endfor %}</ul>
+{% set k = kept if kept.form|default("") == "/do/profile" else {} %}
+<section class="card" id="company" data-fold><details{% if k or missing %} open{% endif %}><summary><h2>Your company</h2></summary>
+<p class="soft">The grey words are an invented example, not your settings. In <a href="/ask#knows">Ask your Brain</a> you can answer one question at a time.</p>
+<form class="fields" method="post" action="/do/profile"><input type="hidden" name="form_token" value="{{ form_token }}"><input type="hidden" name="was" value="{{ was }}">
+{{ m.box("brand_name", label.brand_name, k.brand_name|default(me.brand_name), example=example.brand_name) }}
+{{ m.box("owner_name", label.owner_name, k.owner_name|default(me.owner_name), example=example.owner_name) }}
+{{ m.box("sells", label.sells, k.sells|default(me.sells), rows=2, wide=True, example=example.sells) }}
+{{ m.box("offer", label.offer, k.offer|default(me.offer), rows=2, wide=True, example=example.offer) }}
+{{ m.box("target_client", label.target_client, k.target_client|default(me.target_client), rows=2, wide=True, example=example.target_client) }}
+{{ m.box("skip_clients", label.skip_clients, k.skip_clients|default(me.skip_clients), hint="kinds of companies. Names go into Do not contact", rows=2, wide=True, example=example.skip_clients) }}
+{{ m.box("voice", label.voice, k.voice|default(me.voice), hint="used only with an AI", rows=2, wide=True, example=example.voice) }}
+{{ m.box("proof", label.proof, k.proof|default(me.proof|join("\n")), hint="true things about your work, one on each line. The agents may say only these", rows=3, wide=True, example=example.proof|join("\n")) }}
+{{ m.box("rules_text", label.rules, k.rules|default(me.rules|join("\n")), hint="one on each line. They work only with an AI", rows=3, wide=True, example=example.rules|join("\n")) }}
+{{ m.box("call_to_action", label.call_to_action, k.call_to_action|default(me.call_to_action), wide=True, example=example.call_to_action) }}
+{{ m.box("website", label.website, k.website|default(me.website), example=example.website) }}
+<details class="wide"{% if k %} open{% endif %}><summary>More for your emails: sign-off, length and words</summary><div class="fields">
+{{ m.box("sign_off", label.sign_off, k.sign_off|default(me.sign_off), hint="empty means your name", rows=2) }}
+{{ m.box("words_min", label.words_min, k.words_min|default(me.words_min)) }}{{ m.box("words_max", label.words_max, k.words_max|default(me.words_max)) }}
+{{ m.box("banned_words", label.banned_words, k.banned_words|default(me.banned_words|join("\n")), hint="one on each line", rows=2) }}
+{{ m.box("price_words", label.price_words, k.price_words|default(me.price_words|join("\n")), hint="leave empty for no price at all. The app stops every other price that it finds", rows=2) }}
+</div></details>
+<button class="main">Save my company</button></form></details></section>
+{% set k = kept if kept.form|default("") == "/do/never" else {} %}
+<section class="card" id="never" data-fold><details{% if k %} open{% endif %}><summary><h2>Do not contact</h2></summary>
+<p class="soft">Clients, friends, people who said no. {{ never|length }} on the list now. The file is exclusions.csv in {{ folder }}.</p>
+<form class="fields" method="post" action="/do/never"><input type="hidden" name="form_token" value="{{ form_token }}">
+{{ m.box("brand", "Brand", k.brand|default("")) }}{{ m.box("domain", "Website", k.domain|default("")) }}{{ m.box("email", "Email", k.email|default("")) }}{{ m.box("person", "Person", k.person|default("")) }}{{ m.box("instagram", "Instagram", k.instagram|default("")) }}{{ m.box("reason", "Why", k.reason|default("")) }}<button>Add to the list</button></form>
+{% if never %}<details class="more"><summary>Show the list</summary><ul class="list">{% for r in never %}<li><span class="grow">{{ [r.brand, r.person, r.domain, r.email, r.instagram]|select|join(" · ") }} <span class="soft">{{ r.reason }}</span></span>{{ m.act("/do/never/remove", "Remove", form_token, "quiet", ask="Take this off your do-not-contact list?", hidden=r) }}</li>{% endfor %}</ul></details>{% endif %}</details></section>
+<section class="card" id="ai"><h2>Connect your brain</h2><p class="soft">Who does the thinking now?</p>
+<p><strong>{{ brain.now.name }}</strong> <span class="tag {{ brain.now.look }}">{{ brain.now.tag }}</span></p><p class="soft">{{ brain.now.say }}{% if brain.pick.agent and brain.pick.keys_too %} Your free AI keys may help too.{% endif %}</p>
+<div class="acts"><a class="button" href="/connect">Connect your brain</a></div></section>
+<section class="card" id="gmail" data-fold><details{% if not accounts|selectattr("test")|selectattr("test.ok")|list %} open{% endif %}><summary><h2>Gmail</h2></summary><div class="inside">
+{{ m.google_steps() }}
+<p class="soft">Add the address below, save the 16 letters, then press Test. The test sends one small email from the account to itself.</p>
+<p class="soft">Start a new mailbox with 5 to 10 emails a day.</p>
+{% if accounts %}<ul class="list ai">{% for a in accounts %}<li><div class="grow"><strong>{{ a.address }}</strong> {% if a.test and a.test.ok %}<span class="tag ok">Works</span>{% elif a.saved %}<span class="tag warn">Saved, not tested</span>{% else %}<span class="tag bad">No app password</span>{% endif %}<br><span class="soft">{{ a.sent }} of {{ a.limit }} today{% if a.test and not a.test.ok %}. {{ a.test.say }}{% endif %}</span></div>
+{% if a.saved %}{{ m.act("/do/account/test", "Test", form_token, hidden={"address": a.address}) }}{% endif %}{{ m.act("/do/account/remove", "Remove", form_token, "quiet", ask="Take this account off the list?", hidden={"address": a.address}) }}
+<form class="row full" method="post" action="/do/account/password"><input type="hidden" name="form_token" value="{{ form_token }}"><input type="hidden" name="address" value="{{ a.address }}"><input class="grow" type="password" name="password" aria-label="App password for {{ a.address }}" placeholder="16 letters from Google" autocomplete="off"><button>Save</button></form>
+<form class="row full" method="post" action="/do/account"><input type="hidden" name="form_token" value="{{ form_token }}"><input type="hidden" name="address" value="{{ a.address }}"><label class="grow">Emails a day, 0 to {{ most_each }}<input name="limit" value="{{ a.limit }}"></label><button>Save limit</button></form></li>{% endfor %}</ul>{% endif %}
+<form class="row" method="post" action="/do/account"><input type="hidden" name="form_token" value="{{ form_token }}"><label class="grow">Gmail address<input name="address" placeholder="you@example.com"></label><label>Emails a day<input name="limit" value="10"></label><button>Add account</button></form></div></details></section>
+<section class="card" id="sending" data-fold><details><summary><h2>When to send, and how many</h2></summary>
+<p class="soft">Now: {{ me.opens }}:00 to {{ me.closes }}:00, at most {{ me.daily_total }} emails a day in all.</p>
+<form class="fields" method="post" action="/do/sending"><input type="hidden" name="form_token" value="{{ form_token }}">
+{{ m.box("opens", "First hour", me.opens) }}{{ m.box("closes", "Last hour", me.closes) }}{{ m.box("daily_total", "Most emails a day in all", me.daily_total) }}{{ m.box("followups", "Follow-ups after how many days?", me.followup_days|join(", ")) }}
+<fieldset><legend>Days</legend>{% for d in days %}<label class="tick"><input type="checkbox" name="weekday" value="{{ loop.index0 }}"{% if loop.index0 in me.weekdays %} checked{% endif %}> {{ d }}</label>{% endfor %}</fieldset><button>Save the times</button></form></details></section>
+<section class="card" id="daily" data-fold><details><summary><h2>Work every day by itself</h2></summary><div class="inside">
+<p>{% if round.on %}The next daily round is <strong>{{ round.next }}</strong>.{% else %}This is off. The app looks for clients only when you press the button.{% endif %}</p>
+{% if round.helper.problem %}<p class="notice bad">{{ round.helper.problem }}</p>{% endif %}
+<p class="soft">Once a day the app looks for clients, reads their websites, writes first emails to your good brands, drafts answers to replies and checks the texts. All of it waits for you. It never says yes for you and never decides who fits.</p>
+<form class="fields" method="post" action="/do/daily"><input type="hidden" name="form_token" value="{{ form_token }}">
+<label class="tick wide"><input type="checkbox" name="work" value="yes"{% if round.on %} checked{% endif %}> Work every day by itself</label>
+<label>When<select name="hour">{% for h in range(24) %}<option value="{{ h }}"{% if h == round.hour %} selected{% endif %}>{{ "%02d:00"|format(h) }}</option>{% endfor %}</select></label>
+{% if brain.pick.way == "claude" or round.claude %}<label class="tick wide"><input type="checkbox" name="claude" value="yes"{% if round.claude %} checked{% endif %}> Claude may help in the daily round. It uses your Claude plan</label>{% endif %}
+<label class="tick wide"><input type="checkbox" name="helper" value="yes"{% if round.helper.on %} checked{% endif %}> Also work while this window is closed</label>
+<p class="soft wide">For this macOS starts a small helper after you log in, and then every half hour. It also makes the backup and goes on with sending that you started. The Mac must be on.{% if round.helper.seen %} It was here last at {{ round.helper.seen|when }}.{% endif %}</p>
+<button>Save</button></form></div></details></section>
+<section class="card" id="backup" data-fold><details><summary><h2>Backup</h2></summary><div class="inside">
+<p>{% if backups.last %}Last backup: <strong>{{ backups.last|when }}</strong>.{% else %}There is no backup yet.{% endif %}</p>
+{% if backups.bad %}<p class="notice bad">The backup of today did not work. Press Back up now to see why.</p>{% endif %}
+<p class="soft">Once a day the app copies your answers, brands, emails, replies, calls, notes and your do-not-contact list, and checks the copy. The newest {{ backups.keep }} stay in {{ backups.folder }}. They are on this same Mac, so also copy one to another disk from time to time. Keys and passwords are not in them.</p>
+<div class="acts">{{ m.act("/do/backup", "Back up now", form_token) }}</div></div></details></section>
+{% set k = kept if kept.form|default("") == "/do/size-range" else {} %}
+<section class="card" id="size" data-fold><details{% if k %} open{% endif %}><summary><h2>The size that fits you</h2></summary><p class="soft">The size is the yearly revenue that a brand states itself. The app never guesses it and never changes one currency into another. Leave both numbers empty for no size check.{% if fits %} Now: {{ fits }}.{% endif %}</p>
+<form class="fields" method="post" action="/do/size-range"><input type="hidden" name="form_token" value="{{ form_token }}">
+{{ m.box("smallest", "Smallest yearly revenue", k.smallest|default("{:,}".format(me.size_min) if me.size_min else "")) }}{{ m.box("biggest", "Biggest yearly revenue", k.biggest|default("{:,}".format(me.size_max) if me.size_max else "")) }}{{ m.box("currency", "Currency", k.currency|default(me.size_currency), hint="one short word") }}
+{% for name, label, value in [("small", "When a brand is too small", me.size_small), ("big", "When a brand is too big", me.size_big), ("unknown", "When the size is not known", me.size_unknown)] %}<label>{{ label }}<select name="{{ name }}">{% for key, words in ways %}<option value="{{ key }}"{% if key == k[name]|default(value) %} selected{% endif %}>{{ words }}</option>{% endfor %}</select></label>{% endfor %}
+<label class="tick wide"><input type="checkbox" name="look_first" value="yes"{% if (k.look_first if k else me.look_first) %} checked{% endif %}> I look at Instagram by hand before the Writer starts</label><button>Save the size</button></form></details></section>
+<section class="card" id="share" data-fold><details><summary><h2>Share usage</h2></summary><div class="inside">
+<p>Sharing usage with Perimystic is <strong>{{ "on" if sharing.on else "off" }}</strong>. {% if not sharing.on %}Nothing is shared.{% else %}{{ sharing.waiting }} {{ "line waits" if sharing.waiting == 1 else "lines wait" }} on this Mac. {% if sharing.last %}Last time shared: {{ sharing.last|when }}.{% elif sharing.kept %}Perimystic may already have some lines, but the app is not sure.{% else %}Nothing was shared yet.{% endif %}{% endif %}</p>
+{% if sharing.problem %}<p class="notice warn">{{ sharing.problem }}</p>{% endif %}
+{% if sharing.on and not sharing.ready %}<p class="soft">The list at Perimystic is not open yet, so the lines wait here.</p>{% endif %}
+<p class="soft">{{ "This is shared:" if sharing.on else "If you switch it on, exactly this is shared, from that moment on:" }}</p>
+{{ sh.what(shared, never_shared) }}
+<div class="acts">{{ sh.press("no", "Switch sharing off", form_token) if sharing.on else sh.press("yes", "Switch sharing on", form_token) }}</div></div></details></section>
+<section class="card" id="still"><p>{% if still %}The pages stand still.{% else %}The pages move a little when you open or press something.{% endif %}</p>{{ m.act("/do/motion", "Let the pages move", form_token, hidden={"on": "yes"}) if still else m.act("/do/motion", "Keep the pages still", form_token, hidden={"on": "no"}) }}</section>
+<p class="soft"><a href="/checks">See if everything is all right</a>. <a href="/welcome/ready">See the short summary</a>. Calls are in <a href="/meet/options">Meet options</a>. Some messages in the app call this page Set up. All your data is in {{ folder }}.</p>
+<p class="soft"><a href="/welcome/ready">See the short summary</a>. Calls are in <a href="/meet/options">Meet options</a>. You accepted the <a href="/welcome/terms">Terms and Conditions</a>, version {{ terms.version }}, on {{ terms.at|when }}. Some messages in the app call this page Set up. All your data is in {{ folder }}. Make a backup of that folder yourself.</p>
+{% endblock %}
